@@ -404,8 +404,9 @@ service:
 
 # Status page custom domains with built-in TLS (Enterprise: needs enterprise.enabled). OpenObserve
 # terminates TLS for the hostnames customers point at `target` and gets the certificates itself
-# (ACME, TLS-ALPN-01). It needs a load balancer address of its own: the chart adds a LoadBalancer
-# Service for 443 and 80. One address shared with an ingress controller on 443 is not supported.
+# (ACME, TLS-ALPN-01). It needs a public address of its own on 443 and 80. The chart adds a
+# ClusterIP Service for those ports and creates no load balancer: you attach your own. One address
+# shared with an ingress controller on 443 is not supported.
 # This block is for built-in TLS only: OpenObserve orders certificates and customers prove their
 # domains with CNAMEs. For proxy mode, use top-level `extraEnv`, not `router.extraEnv` or any
 # component's `extraEnv`: set ZO_STATUS_PAGE_DOMAIN_TLS=proxy there, along with ZO_HTTP_REAL_IP_SOURCE,
@@ -434,10 +435,10 @@ statusPageDomains:
   # The installation's base hostname (ZO_STATUS_PAGE_DOMAIN_TARGET). Required. Customers do not
   # point their domain at `target` itself: each claim has its own CNAME destination,
   # `<label>.<target>`, which the domains dialog shows, and a customer must copy that exact name.
-  # Two DNS records must resolve to the load balancer of the Service below (or to your TCP proxy
-  # in the reverse-proxy layout): `target` itself and the wildcard `*.<target>`. Without the
-  # wildcard no certificate is issued. With built-in TLS an apex domain, or a domain behind a CDN
-  # that hides the CNAME, cannot be connected; proxy mode takes those.
+  # Two DNS records must resolve to the load balancer you put in front of the Service below (or to
+  # your TCP proxy in the reverse-proxy layout): `target` itself and the wildcard `*.<target>`.
+  # Without the wildcard no certificate is issued. With built-in TLS an apex domain, or a domain
+  # behind a CDN that hides the CNAME, cannot be connected; proxy mode takes those.
   target: ""
   ports:
     https: 5443 # TLS for custom domains
@@ -458,40 +459,24 @@ statusPageDomains:
   denyOrgs: [] # organizations that get no certificate and no serving
   epoch: 1 # raise it after a database restore
   service:
-    # The visitor's address must reach the listener, so the recipe depends on the cloud:
+    # A ClusterIP Service for the listener. The chart creates no load balancer: make your own and
+    # attach it to this Service. The load balancer must:
     #
-    # 1. AWS with the AWS Load Balancer Controller: internet-facing NLB, IP targets, PROXY
-    #    protocol v2, HTTP health check on the health port, Elastic IPs. Also set
-    #    proxyProtocol.enabled: true, proxyProtocol.trustedCidrs to the VPC range and
-    #    probe: load_balancer.
-    #      service.beta.kubernetes.io/aws-load-balancer-type: external
-    #      service.beta.kubernetes.io/aws-load-balancer-scheme: internet-facing
-    #      service.beta.kubernetes.io/aws-load-balancer-nlb-target-type: ip
-    #      service.beta.kubernetes.io/aws-load-balancer-proxy-protocol: "*"
-    #      service.beta.kubernetes.io/aws-load-balancer-eip-allocations: eipalloc-0aaa,eipalloc-0bbb
-    #      service.beta.kubernetes.io/aws-load-balancer-healthcheck-protocol: HTTP
-    #      service.beta.kubernetes.io/aws-load-balancer-healthcheck-port: "5089"
-    #      service.beta.kubernetes.io/aws-load-balancer-healthcheck-path: /healthz
+    # - be reachable from the internet on 443 and 80, at the address `target` and `*.<target>`
+    #   resolve to.
+    # - pass both ports through as plain TCP. If it ends TLS itself, no certificate is issued
+    #   and no domain is served.
+    # - show the listener the visitor's address, which the listener limits connections by:
+    #   either keep the client address, or send PROXY protocol and set proxyProtocol above.
+    # - check health over HTTP on the health port, path /healthz, of the pod. This Service
+    #   does not publish that port.
     #
-    # 2. AWS with the in-tree controller: NLB with instance targets, no PROXY protocol, IPv4
-    #    only. Keep externalTrafficPolicy: Local and probe: listener.
-    #      service.beta.kubernetes.io/aws-load-balancer-type: nlb
-    #      service.beta.kubernetes.io/aws-load-balancer-eip-allocations: eipalloc-0aaa,eipalloc-0bbb
-    #
-    # 3. Azure: Standard Load Balancer with a pre-created static public IP, no PROXY protocol.
-    #    Keep externalTrafficPolicy: Local and probe: listener.
-    #      service.beta.kubernetes.io/azure-load-balancer-resource-group: <resource group of the IP>
-    #      service.beta.kubernetes.io/azure-pip-name: <name of the public IP>
-    #
-    # Health checks. Only recipe 1 checks the listener itself: its IP target lets the load
-    # balancer call the health port of the pod directly, and the Service does not publish that
-    # port. Recipes 2 and 3 can only check the node, which passes while the pod is Ready, and the
-    # pod's readiness is the main /healthz, so a pod whose listener is not ready still receives
-    # traffic. On those clouds the outside check of the installation is what catches it. The
-    # bare Service (no annotations) has no application health check either.
+    # Example, AWS with the AWS Load Balancer Controller: an internet-facing NLB made outside
+    # the chart, one TCP target group per port with target type ip, each bound to this Service
+    # with a TargetGroupBinding (serviceRef: this Service's name and port 443 or 80). Turn on
+    # client IP preservation on the target groups, or PROXY protocol v2 with
+    # proxyProtocol.enabled: true and proxyProtocol.trustedCidrs set to the VPC range.
     annotations: {}
-    externalTrafficPolicy: Local
-    loadBalancerIP: ""
     httpsPort: 443
     httpPort: 80
   # Seconds the terminating pod keeps serving before it is told to stop. Must be longer than the

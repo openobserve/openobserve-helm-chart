@@ -229,8 +229,6 @@ OpenObserve Enterprise can serve a status page on a customer's own hostname with
 statusPageDomains:
   enabled: true
   target: domains.example.com      # the installation's base hostname; each customer gets their own name under it
-  service:
-    annotations: {}                # load balancer annotations; see the recipes in values.yaml
 ```
 
 Rendering fails when the feature is on without `target`.
@@ -253,7 +251,9 @@ Create that Secret first: a pod whose Secret reference has no `optional: true` d
 
 Do not set a master key only for this feature. A master key turns on encryption at rest for the whole installation: at boot OpenObserve re-encrypts the stored secrets with it, an invalid value (it must be 64 random bytes, base64) makes every OpenObserve pod fail at boot, and if you lose the key those secrets cannot be read. If you do mean to set a new master key, read the "openobserve 1.1.3 / openobserve-standalone 1.1.3 — master encryption key reaches OpenObserve" entry of [UPGRADING.md](https://github.com/openobserve/openobserve-helm-chart/blob/main/UPGRADING.md) first: it covers the format, what happens at startup and why to keep the key.
 
-With the feature on, the chart adds the three container ports (`5443` TLS, `5088` redirect, `5089` health), a `preStop` delay with a matching termination grace period (also applied to the router's liveness probe), and a `<release>-openobserve-domain-listener` Service of type `LoadBalancer` for ports 443 and 80 (the name is shortened for long release names). The listener runs on the router pods, and their probes stay on `/healthz` of the main port.
+With the feature on, the chart adds the three container ports (`5443` TLS, `5088` redirect, `5089` health), a `preStop` delay with a matching termination grace period (also applied to the router's liveness probe), and a `<release>-openobserve-domain-listener` Service of type `ClusterIP` for ports 443 and 80 (the name is shortened for long release names). The listener runs on the router pods, and their probes stay on `/healthz` of the main port.
+
+Load balancer: the chart creates none. Make your own, reachable from the internet on 443 and 80, and attach it to that Service. It must pass both ports through as plain TCP: if it ends TLS itself, no certificate is issued and no domain is served. The listener limits connections by the visitor's address, so the load balancer must keep the client address or send PROXY protocol (see below).
 
 DNS: `target` is the installation's base hostname, not the name a customer points a domain at. Point two records at the load balancer above, `target` and the wildcard `*.<target>` (in the reverse-proxy layout below, at the proxy instead). Each claim has its own CNAME destination, `<label>.<target>`, which the domains dialog shows to the customer; the customer copies that exact name, and a name they pick themselves under the target does not verify. Without the wildcard no certificate is issued. With built-in TLS an apex domain, or a domain behind a CDN that hides the CNAME, cannot be connected; proxy mode takes those.
 
@@ -263,14 +263,13 @@ Supported layouts:
 
 | Layout | Setup |
 |---|---|
-| Kubernetes with a spare load balancer address | `statusPageDomains.enabled: true`, the target, and the domain key (see above). |
-| AWS with the AWS Load Balancer Controller | NLB with IP targets, PROXY protocol v2, health check on the health port, Elastic IPs. Set `proxyProtocol.enabled`, `proxyProtocol.trustedCidrs` and `probe: load_balancer`. |
-| AWS with the in-tree controller, or Azure | NLB or Standard Load Balancer with `externalTrafficPolicy: Local`, no PROXY protocol, `probe: listener`. The load balancer checks the node only (see Health checks). |
-| A reverse proxy already on 443 that can pass TLS through by SNI (nginx `stream` with `ssl_preread`, HAProxy in TCP mode) | Point `target` and `*.<target>` at the proxy's public address, not at the chart's Service, so the CA and the customers reach the proxy. Pass the target and unknown hostnames through to port `5443` of the router pods with PROXY protocol (version 1 or 2), and set `statusPageDomains.proxyProtocol.enabled: true`: the listener reads that header only when it is on. Set the trusted CIDRs to the proxy's address. The proxy answers port 80 itself with a redirect to HTTPS, so `5088` is not used there. Use `probe: load_balancer` if the cluster can reach the target's public address, otherwise `probe: listener` with the pod network in `trustedCidrs`. The chart still renders the domain Service: give it an internal load balancer annotation or leave it unused. |
+| An AWS NLB with IP targets, bound with the AWS Load Balancer Controller | Make an internet-facing NLB outside the chart with one TCP target group per port (target type `ip`), and bind each to the chart's Service with a `TargetGroupBinding`. Health check: HTTP `/healthz` on the health port. Either turn on client IP preservation on the target groups and keep `probe: listener`, or turn on PROXY protocol v2 and set `proxyProtocol.enabled`, `proxyProtocol.trustedCidrs` and `probe: load_balancer`. |
+| A `LoadBalancer` Service of your own | Give it the selector of the chart's Service and the target ports `domain-https` and `domain-http`. Use `externalTrafficPolicy: Local` so the visitor's address is kept, no PROXY protocol, `probe: listener`. Such a load balancer checks the node only (see Health checks). |
+| A reverse proxy already on 443 that can pass TLS through by SNI (nginx `stream` with `ssl_preread`, HAProxy in TCP mode) | Point `target` and `*.<target>` at the proxy's public address, so the CA and the customers reach the proxy. Pass the target and unknown hostnames through to port `5443` of the router pods with PROXY protocol (version 1 or 2), and set `statusPageDomains.proxyProtocol.enabled: true`: the listener reads that header only when it is on. Set the trusted CIDRs to the proxy's address. The proxy answers port 80 itself with a redirect to HTTPS, so `5088` is not used there. Use `probe: load_balancer` if the cluster can reach the target's public address, otherwise `probe: listener` with the pod network in `trustedCidrs`. The chart still renders the domain Service; the proxy can use it to reach the pods, or leave it unused. |
 
 Not supported with built-in TLS: one address with an ingress controller on 443, a private CA, an installation the internet cannot reach, an apex domain, or a CDN that hides the CNAME. Use [proxy mode](#proxy-mode) for those; its TXT verification still requires public DNS and outbound DNS from the pods.
 
-Health checks: only the AWS Load Balancer Controller recipe (IP targets) checks the listener itself, by calling the health port of each pod; the Service does not publish that port. The in-tree AWS and Azure recipes check the node only, and a node passes while its router pod is Ready on the main `/healthz`. A router whose listener is not ready can therefore still receive traffic there; the outside check of the installation catches that. Without annotations the Service has no application health check.
+Health checks: point the load balancer's check at the health port of each pod, HTTP `/healthz`. The Service does not publish that port, so this needs a load balancer that targets the pods directly (IP targets). A load balancer that checks the node only passes a node while its router pod is Ready on the main `/healthz`. A router whose listener is not ready can therefore still receive traffic there; the outside check of the installation catches that.
 
 When you upgrade a release with `--reuse-values`, the new block is absent from the stored values and the feature stays off; to turn it on, set the keys you need (`enabled`, `target`) and the chart fills in the other defaults.
 

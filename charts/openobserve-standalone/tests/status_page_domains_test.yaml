@@ -151,7 +151,7 @@ tests:
       - equal:
           path: spec.template.spec.containers[0].readinessProbe.httpGet
           value: {path: /healthz, port: 5080}
-  - it: renders a LoadBalancer Service for 443 and 80 that selects the OpenObserve pod
+  - it: renders a ClusterIP Service, no load balancer, for 443 and 80 that selects the OpenObserve pod
     template: templates/domain-listener-service.yaml
     set:
       statusPageDomains.enabled: true
@@ -159,7 +159,7 @@ tests:
     asserts:
       - equal:
           path: spec.type
-          value: LoadBalancer
+          value: ClusterIP
       - equal:
           path: spec.selector
           value:
@@ -177,11 +177,6 @@ tests:
               port: 80
               targetPort: domain-http
               protocol: TCP
-      - equal:
-          path: spec.externalTrafficPolicy
-          value: Local
-      - notExists:
-          path: spec.loadBalancerIP
   - it: leaves the main Service alone
     template: templates/openobserve-service.yaml
     set:
@@ -200,27 +195,19 @@ tests:
       - lengthEqual:
           path: spec.ports
           count: 2
-  - it: takes the Service annotations, address, policy and ports from values
+  - it: takes the Service annotations and ports from values
     template: templates/domain-listener-service.yaml
     set:
       statusPageDomains.enabled: true
       statusPageDomains.target: domains.example.com
       statusPageDomains.service.annotations:
-        service.beta.kubernetes.io/azure-pip-name: o2-pip
-      statusPageDomains.service.externalTrafficPolicy: Cluster
-      statusPageDomains.service.loadBalancerIP: 203.0.113.7
+        example.com/owner: platform
       statusPageDomains.service.httpsPort: 8443
       statusPageDomains.service.httpPort: 8080
     asserts:
       - equal:
-          path: metadata.annotations["service.beta.kubernetes.io/azure-pip-name"]
-          value: o2-pip
-      - equal:
-          path: spec.externalTrafficPolicy
-          value: Cluster
-      - equal:
-          path: spec.loadBalancerIP
-          value: 203.0.113.7
+          path: metadata.annotations["example.com/owner"]
+          value: platform
       - equal:
           path: spec.ports[0].port
           value: 8443

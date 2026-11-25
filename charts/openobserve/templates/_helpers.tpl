@@ -213,7 +213,7 @@ Usage: {{- $spd := include "openobserve.statusPageDomainsCfg" . | fromJson }}
   "allowOrgs" (list)
   "denyOrgs" (list)
   "epoch" 1
-  "service" (dict "annotations" (dict) "externalTrafficPolicy" "Local" "loadBalancerIP" "" "httpsPort" 443 "httpPort" 80)
+  "service" (dict "annotations" (dict) "httpsPort" 443 "httpPort" 80)
   "preStopSeconds" 30
 -}}
 {{- $c := mustMergeOverwrite $defaults (deepCopy (.Values.statusPageDomains | default dict)) -}}

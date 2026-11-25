@@ -167,14 +167,14 @@ tests:
       - equal:
           path: spec.template.spec.containers[0].startupProbe.httpGet
           value: {path: /healthz, port: 5080}
-  - it: points the domain Service at the router pods and leaves the router Service alone
+  - it: adds a ClusterIP domain Service for the router pods, no load balancer, and leaves the router Service alone
     set:
       statusPageDomains.enabled: true
       statusPageDomains.target: domains.example.com
     asserts:
       - equal:
           path: spec.type
-          value: LoadBalancer
+          value: ClusterIP
         template: templates/domain-listener-service.yaml
       - equal:
           path: spec.selector
@@ -196,13 +196,6 @@ tests:
               protocol: TCP
         template: templates/domain-listener-service.yaml
       - equal:
-          path: spec.externalTrafficPolicy
-          value: Local
-        template: templates/domain-listener-service.yaml
-      - notExists:
-          path: spec.loadBalancerIP
-        template: templates/domain-listener-service.yaml
-      - equal:
           path: spec.selector
           value:
             app.kubernetes.io/name: openobserve
@@ -213,27 +206,19 @@ tests:
           path: spec.type
           value: ClusterIP
         template: templates/router-service.yaml
-  - it: takes the Service annotations, address, policy and ports from values
+  - it: takes the Service annotations and ports from values
     template: templates/domain-listener-service.yaml
     set:
       statusPageDomains.enabled: true
       statusPageDomains.target: domains.example.com
       statusPageDomains.service.annotations:
-        service.beta.kubernetes.io/aws-load-balancer-nlb-target-type: ip
-      statusPageDomains.service.externalTrafficPolicy: Cluster
-      statusPageDomains.service.loadBalancerIP: 203.0.113.7
+        example.com/owner: platform
       statusPageDomains.service.httpsPort: 8443
       statusPageDomains.service.httpPort: 8080
     asserts:
       - equal:
-          path: metadata.annotations["service.beta.kubernetes.io/aws-load-balancer-nlb-target-type"]
-          value: ip
-      - equal:
-          path: spec.externalTrafficPolicy
-          value: Cluster
-      - equal:
-          path: spec.loadBalancerIP
-          value: 203.0.113.7
+          path: metadata.annotations["example.com/owner"]
+          value: platform
       - equal:
           path: spec.ports[0].port
           value: 8443

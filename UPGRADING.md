@@ -247,10 +247,11 @@ once on upgrade, as they do on any chart version bump. `helm upgrade --reuse-val
 1.1.12 or openobserve-standalone 1.1.8 works: the block is absent from the stored values and the
 feature stays off.
 
-Turning it on adds container ports, a `preStop` delay and a `LoadBalancer` Service. The chart holds no
-domain key and renders none: the app reads `ZO_STATUS_PAGE_DOMAIN_ENCRYPTION_KEY` or derives the key
-from the master key. Put the variable in the top-level `extraEnv` (see the chart READMEs), or reuse a
-master key you already have. With `externalSecret.enabled` (openobserve only) the chart ignores
+Turning it on adds container ports, a `preStop` delay and a `ClusterIP` Service for the listener. The
+chart creates no load balancer: attach your own to that Service (see the chart READMEs). The chart
+holds no domain key and renders none: the app reads `ZO_STATUS_PAGE_DOMAIN_ENCRYPTION_KEY` or derives
+the key from the master key. Put the variable in the top-level `extraEnv` (see the chart READMEs), or
+reuse a master key you already have. With `externalSecret.enabled` (openobserve only) the chart ignores
 `enterprise.parameters.ZO_MASTER_ENCRYPTION_KEY`, so the master key must be `O2_MASTER_ENCRYPTION_KEY`
 in your own Secret, or you use the `extraEnv` variable. Do not set a new master key only for this
 feature: it turns on encryption at rest for the whole installation, an invalid value stops every pod
