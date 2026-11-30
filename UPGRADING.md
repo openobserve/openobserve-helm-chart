@@ -198,6 +198,24 @@ Secret holds no `OPENFGA_*` values.
 calls `/healthz` on the component's web port and liveness/startup check that the port is open.
 Previously these probes pointed at the wrong port and crash-looped the pods.
 
+### openobserve 1.1.11 — example LDAP bind password replaced with a placeholder
+
+The default LDAP connector in `enterprise.dex.config.connectors` (pointing at the sample server
+`openldap:389`) no longer ships a usable `bindPW`: it is now `"<YOUR_LDAP_BIND_PASSWORD>"`. The
+sample OpenLDAP in `examples/openldap.yaml` uses the same placeholder for `LDAP_ADMIN_PASSWORD`.
+
+**Affected:** releases with Dex enabled that deployed the sample OpenLDAP and rely on the chart's
+default `connectors` list. After `helm upgrade`, Dex gets the placeholder as `bindPW` while your
+OpenLDAP keeps its old admin password, so Dex cannot bind and LDAP logins fail. The error shows in
+Dex (its login page and logs), not in OpenObserve. Native root login keeps working.
+
+Before upgrading, set `enterprise.dex.config.connectors` in your values file with your own `bindPW`.
+Helm replaces lists as a whole, so copy the full `connectors` list from the chart's `values.yaml`,
+not just `bindPW`. If you already upgraded, add it and run `helm upgrade` again.
+
+**Not affected:** releases that already define their own `enterprise.dex.config.connectors`, and
+releases with Dex disabled.
+
 ## Application upgrades
 
 For OpenObserve application upgrades (the `appVersion` / image tag), always consult the
