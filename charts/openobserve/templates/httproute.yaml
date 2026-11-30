@@ -43,19 +43,11 @@ spec:
     {{- end }}
   {{- end }}
   rules:
-    # Block /metrics endpoint - answered with 403 by gateway-block-metrics-filter.yaml (always added)
+    # Block /metrics and /api/metrics - answered with 403 by gateway-block-metrics-filter.yaml (always added)
     - matches:
         - path:
             type: Exact
             value: /metrics
-      filters:
-        - type: ExtensionRef
-          extensionRef:
-            group: gateway.envoyproxy.io
-            kind: HTTPRouteFilter
-            name: {{ $fullName }}-block-metrics
-    # Block /api/metrics endpoint - answered with 403 by gateway-block-metrics-filter.yaml (always added)
-    - matches:
         - path:
             type: Exact
             value: /api/metrics

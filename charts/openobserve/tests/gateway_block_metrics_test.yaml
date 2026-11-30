@@ -19,7 +19,20 @@ tests:
           path: spec.rules[0].filters[0].extensionRef.name
           value: RELEASE-NAME-openobserve-block-metrics
         template: templates/httproute.yaml
-      - equal:
-          path: spec.rules[1].filters[0].extensionRef.name
-          value: RELEASE-NAME-openobserve-block-metrics
+      - notExists:
+          path: spec.rules[0].backendRefs
         template: templates/httproute.yaml
+  - it: renders no filter when the gateway is off
+    set:
+      gateway.enabled: false
+    template: templates/gateway-block-metrics-filter.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: renders no filter without routes
+    set:
+      gateway.httpRoutes.routes: []
+    template: templates/gateway-block-metrics-filter.yaml
+    asserts:
+      - hasDocuments:
+          count: 0

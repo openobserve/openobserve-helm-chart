@@ -447,7 +447,7 @@ ingress:
         - openobserve.example.com
 
 # Gateway API configuration (Envoy Gateway)
-# Uses Envoy Gateway EnvoyPatchPolicy to block /metrics and /api/metrics endpoints with direct 403 response
+# /metrics and /api/metrics get HTTPRoute rules with no backend, so the gateway answers them with 500
 gateway:
   enabled: false
   # TLS Certificate configuration (requires cert-manager)
@@ -474,7 +474,7 @@ gateway:
     # Labels to add to all HTTPRoute resources
     labels: {}
     # List of HTTPRoute configurations
-    # Note: /metrics and /api/metrics are automatically blocked by EnvoyPatchPolicy
+    # Note: /metrics and /api/metrics always get rules with no backend (the gateway answers 500)
     routes:
       # Example UI Route - for web interface (external traffic)
       - name: openobserve-ui
