@@ -1067,7 +1067,9 @@ enterprise:
             host: openldap:389
             insecureNoSSL: true
             bindDN: cn=admin,dc=o2,dc=ai
-            bindPW: Z54H7w5WQUARsLKaumM967iX62msTEno
+            # Placeholder: replace with your own password. It must match LDAP_ADMIN_PASSWORD of the
+            # sample OpenLDAP server in examples/openldap.yaml.
+            bindPW: "<YOUR_LDAP_BIND_PASSWORD>"
             usernamePrompt: Email Address
             userSearch:
               baseDN: ou=users,dc=o2,dc=ai
