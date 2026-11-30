@@ -109,6 +109,10 @@ spec:
           {{- end }}
         {{- end }}
       {{- end }}
+      {{- with ($rule.timeouts | default $.Values.gateway.httpRoutes.timeouts) }}
+      timeouts:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       {{- if $rule.backendRefs }}
       backendRefs:
         {{- range $rule.backendRefs }}

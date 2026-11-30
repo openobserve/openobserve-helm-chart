@@ -668,6 +668,10 @@ gateway:
     annotations: {}
     # Labels to add to all HTTPRoute resources
     labels: {}
+    # Default `timeouts` for every user-defined rule; a rule's own `timeouts` replaces it.
+    # Envoy Gateway otherwise ends every response at 15s and cuts SSE streams; "0s" disables that.
+    timeouts:
+      request: "0s"
     # List of HTTPRoute configurations
     # Note: /metrics and /api/metrics are automatically blocked by EnvoyPatchPolicy
     routes:
