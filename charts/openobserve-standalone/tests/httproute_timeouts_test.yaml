@@ -1,0 +1,48 @@
+suite: httproute timeouts
+templates:
+  - templates/httproute.yaml
+tests:
+  - it: disables the request timeout on every routed rule by default
+    set:
+      gateway.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: spec.rules[2].timeouts
+          value:
+            request: 0s
+      - isNull:
+          path: spec.rules[0].timeouts
+      - isNull:
+          path: spec.rules[1].timeouts
+  - it: lets a rule set its own timeouts
+    set:
+      gateway.enabled: true
+      gateway.httpRoutes.routes:
+        - name: api
+          gateways: [eg-external]
+          rules:
+            - matches:
+                - path:
+                    type: PathPrefix
+                    value: /
+              timeouts:
+                request: 600s
+                backendRequest: 30s
+              backendRefs:
+                - name: router
+                  port: 5080
+    asserts:
+      - equal:
+          path: spec.rules[2].timeouts
+          value:
+            request: 600s
+            backendRequest: 30s
+  - it: renders no timeouts when the chart default is cleared
+    set:
+      gateway.enabled: true
+      gateway.httpRoutes.timeouts: null
+    asserts:
+      - isNull:
+          path: spec.rules[2].timeouts
