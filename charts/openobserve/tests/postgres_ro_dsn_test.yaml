@@ -1,0 +1,29 @@
+suite: bundled Postgres read-only DSN
+templates:
+  - templates/secret.yaml
+release:
+  name: oo
+  namespace: o2
+set:
+  postgres.enabled: true
+  postgres.spec.password: pg-pass-for-tests
+tests:
+  - it: reads from the -ro replicas with the default two instances
+    asserts:
+      - equal:
+          path: stringData.ZO_META_POSTGRES_RO_DSN
+          value: postgres://openobserve:pg-pass-for-tests@oo-openobserve-postgres-ro.o2.svc.cluster.local:5432/app?sslmode=disable
+  - it: reads from the primary with a single instance, since -ro has no endpoints then
+    set:
+      postgres.spec.instances: 1
+    asserts:
+      - equal:
+          path: stringData.ZO_META_POSTGRES_RO_DSN
+          value: postgres://openobserve:pg-pass-for-tests@oo-openobserve-postgres-rw.o2.svc.cluster.local:5432/app?sslmode=disable
+  - it: keeps the write DSN on -rw
+    set:
+      postgres.spec.instances: 1
+    asserts:
+      - equal:
+          path: stringData.ZO_META_POSTGRES_DSN
+          value: postgres://openobserve:pg-pass-for-tests@oo-openobserve-postgres-rw.o2.svc.cluster.local:5432/app?sslmode=disable
