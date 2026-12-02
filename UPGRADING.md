@@ -224,6 +224,19 @@ HTTPRoute, which Envoy Gateway does not support, so it never applied. That polic
 rendered. `HTTPRouteFilter` exists from **Envoy Gateway v1.2**; on an older version, `helm install`
 and `helm upgrade` with `gateway.enabled` fail with `no matches for kind "HTTPRouteFilter"`.
 
+### openobserve 1.1.13 / openobserve-standalone 1.1.9 — single-instance Postgres, NOTES, SMTP placeholders
+
+- **Bundled Postgres with `postgres.spec.instances: 1` (openobserve).** `ZO_META_POSTGRES_RO_DSN`
+  pointed at the `<fullname>-postgres-ro` Service, which routes only to replicas and has no
+  endpoints with one instance. OpenObserve then failed at start-up ("failed to get db schema
+  version ... pool timed out"). With fewer than 2 instances the read-only DSN now uses the primary
+  (`-rw`). Two or more instances are unchanged.
+- **Standalone NOTES.txt** printed `port-forward svc/openobserve-router`, a Service this chart does
+  not create. It now names the chart's own Service.
+- **SMTP placeholders (openobserve).** `auth.ZO_SMTP_USER_NAME` and `auth.ZO_SMTP_PASSWORD` default to
+  empty instead of made-up strings. If you rely on SMTP you already set both. Because the chart
+  Secret changes, pods restart once on upgrade.
+
 ## Application upgrades
 
 For OpenObserve application upgrades (the `appVersion` / image tag), always consult the

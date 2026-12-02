@@ -215,8 +215,8 @@ externalSecret:
 #   ZO_RUM_CLIENT_TOKEN: ""
 #   ZO_REPORT_USER_EMAIL: "" # Check details at https://github.com/openobserve/o2_report_server
 #   ZO_REPORT_USER_PASSWORD: ""
-#   ZO_SMTP_USER_NAME: "ABAAQQQQFFFFF" # Replace with your own SMTP username
-#   ZO_SMTP_PASSWORD: "+fjlahsguykevfkajvjk#jsbj43$bjkjbkk" # Replace with your own SMTP password
+#   ZO_SMTP_USER_NAME: "" # your SMTP username
+#   ZO_SMTP_PASSWORD: "" # your SMTP password
 #   O2_AI_INTERNAL_SECRET: "" # Optional; when present it is injected into both OpenObserve and o2ai (see auth.O2_AI_INTERNAL_SECRET)
 #   O2_MASTER_ENCRYPTION_KEY: "" # Optional; encrypts stored secrets at rest (see enterprise.parameters.ZO_MASTER_ENCRYPTION_KEY)
 #   # With externalSecret the chart also keeps the values below in its ConfigMap. Values set here win over it.
@@ -249,8 +249,8 @@ auth:
   ZO_REPORT_USER_EMAIL: "" # Check details at https://github.com/openobserve/o2_report_server
   ZO_REPORT_USER_PASSWORD: ""
   ZO_REPORT_SERVER_SECRET: "" # Shared by OpenObserve and the report server; empty means the chart generates one and keeps it across upgrades
-  ZO_SMTP_USER_NAME: "ABAAQQQQFFFFF" # Replace with your own SMTP username
-  ZO_SMTP_PASSWORD: "+fjlahsguykevfkajvjk#jsbj43$bjkjbkk" # Replace with your own SMTP password
+  ZO_SMTP_USER_NAME: "" # your SMTP username
+  ZO_SMTP_PASSWORD: "" # your SMTP password
   O2_AI_API_KEY: "" # AI API key for o2ai
   O2_MCP_USERNAME: "" # MCP authentication username for o2ai (optional)
   O2_MCP_PASSWORD: "" # MCP authentication password for o2ai (optional)
@@ -910,7 +910,7 @@ postgres:
   spec:
     password: Batman123 # password # username is hardcoded to openobserve, db is hardcoded to app
     enableSuperuserAccess: true # if true then superuser access will be enabled. You can get the password from appropriate secret once the postgres is deployed
-    instances: 2 # creates a primary and a replica. replica will become primary if the primary fails
+    instances: 2 # creates a primary and a replica. replica will become primary if the primary fails. With 1, reads also go to the primary
     affinity: # see details https://cloudnative-pg.io/docs/1.30/scheduling/
       podAntiAffinityType: preferred
     storage:

@@ -1,0 +1,13 @@
+suite: NOTES.txt
+templates:
+  - templates/NOTES.txt
+release:
+  name: oo
+  namespace: o2
+tests:
+  - it: port-forwards the chart's own Service with ClusterIP
+    asserts:
+      - matchRegexRaw:
+          pattern: "kubectl --namespace o2 port-forward svc/oo-openobserve-standalone 5080:5080"
+      - notMatchRegexRaw:
+          pattern: "svc/openobserve-router"
