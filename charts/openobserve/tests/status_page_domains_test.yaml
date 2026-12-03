@@ -295,7 +295,7 @@ tests:
           value: ext
         template: templates/router-deployment.yaml
 
-  # --- an upgrade from 1.1.12 with --reuse-values has no statusPageDomains block ---
+  # --- an upgrade from an earlier chart version with --reuse-values has no statusPageDomains block ---
   - it: renders with the block absent, as the stored values of an older release have it
     set:
       statusPageDomains: null
@@ -452,7 +452,7 @@ tests:
       statusPageDomains.preStopSeconds: 1.5
     asserts:
       - failedTemplate:
-          errorPattern: "statusPageDomains.preStopSeconds must be a non-negative whole number"
+          errorPattern: "statusPageDomains.preStopSeconds must be a whole number from 0 to 3600"
   - it: fails on a negative epoch
     template: templates/scheduler-statefulset.yaml
     set:
@@ -500,3 +500,141 @@ tests:
       - equal:
           path: data.ZO_STATUS_PAGE_DOMAIN_EPOCH
           value: "000000000000000000000012"
+
+  # --- ports: within 1 to 65535, and no two alike in the pod or on the Service ---
+  - it: fails on a listener port that is the main HTTP port
+    template: templates/scheduler-statefulset.yaml
+    set:
+      statusPageDomains.enabled: true
+      statusPageDomains.target: domains.example.com
+      statusPageDomains.ports.https: 5080
+    asserts:
+      - failedTemplate:
+          errorPattern: "config.ZO_HTTP_PORT and statusPageDomains.ports.https are both 5080"
+  - it: fails on a listener port that is the gRPC port set in config
+    template: templates/scheduler-statefulset.yaml
+    set:
+      statusPageDomains.enabled: true
+      statusPageDomains.target: domains.example.com
+      config.ZO_GRPC_PORT: "6081"
+      statusPageDomains.ports.health: 6081
+    asserts:
+      - failedTemplate:
+          errorPattern: "config.ZO_GRPC_PORT and statusPageDomains.ports.health are both 6081"
+  - it: fails on two listener ports that are the same
+    template: templates/scheduler-statefulset.yaml
+    set:
+      statusPageDomains.enabled: true
+      statusPageDomains.target: domains.example.com
+      statusPageDomains.ports.http: 5089
+    asserts:
+      - failedTemplate:
+          errorPattern: "statusPageDomains.ports.http and statusPageDomains.ports.health are both 5089"
+  - it: fails on a listener port above 65535
+    template: templates/scheduler-statefulset.yaml
+    set:
+      statusPageDomains.enabled: true
+      statusPageDomains.target: domains.example.com
+      statusPageDomains.ports.https: 70000
+    asserts:
+      - failedTemplate:
+          errorPattern: "statusPageDomains.ports.https must be a whole number from 1 to 65535"
+  - it: fails on a listener port of 0
+    template: templates/scheduler-statefulset.yaml
+    set:
+      statusPageDomains.enabled: true
+      statusPageDomains.target: domains.example.com
+      statusPageDomains.ports.health: 0
+    asserts:
+      - failedTemplate:
+          errorPattern: "statusPageDomains.ports.health must be a whole number from 1 to 65535"
+  - it: fails on a Service port above 65535
+    template: templates/scheduler-statefulset.yaml
+    set:
+      statusPageDomains.enabled: true
+      statusPageDomains.target: domains.example.com
+      statusPageDomains.service.httpsPort: 70000
+    asserts:
+      - failedTemplate:
+          errorPattern: "statusPageDomains.service.httpsPort must be a whole number from 1 to 65535"
+  - it: fails on two Service ports that are the same
+    template: templates/scheduler-statefulset.yaml
+    set:
+      statusPageDomains.enabled: true
+      statusPageDomains.target: domains.example.com
+      statusPageDomains.service.httpPort: 443
+    asserts:
+      - failedTemplate:
+          errorPattern: "statusPageDomains.service.httpsPort and statusPageDomains.service.httpPort are both 443"
+
+  # --- preStopSeconds: at most 3600, however the number is written ---
+  - it: accepts a preStop delay of 3600
+    template: templates/router-deployment.yaml
+    set:
+      statusPageDomains.enabled: true
+      statusPageDomains.target: domains.example.com
+      statusPageDomains.preStopSeconds: 3600
+    asserts:
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 3630
+  - it: fails on a preStop delay above 3600
+    template: templates/scheduler-statefulset.yaml
+    set:
+      statusPageDomains.enabled: true
+      statusPageDomains.target: domains.example.com
+      statusPageDomains.preStopSeconds: 3601
+    asserts:
+      - failedTemplate:
+          errorPattern: "statusPageDomains.preStopSeconds must be a whole number from 0 to 3600"
+  - it: fails on a huge preStop delay written as a float
+    template: templates/scheduler-statefulset.yaml
+    set:
+      statusPageDomains.enabled: true
+      statusPageDomains.target: domains.example.com
+      statusPageDomains.preStopSeconds: 1.0e+10
+    asserts:
+      - failedTemplate:
+          errorPattern: "statusPageDomains.preStopSeconds must be a whole number from 0 to 3600"
+
+  # --- epoch: a number of 2^53 or more has already been rounded when the chart sees it ---
+  - it: fails on a numeric epoch of 2^53 or more
+    template: templates/scheduler-statefulset.yaml
+    set:
+      statusPageDomains.enabled: true
+      statusPageDomains.target: domains.example.com
+      statusPageDomains.epoch: 9.007199254740993e+15
+    asserts:
+      - failedTemplate:
+          errorPattern: "statusPageDomains.epoch is 9007199254740992"
+  - it: renders a quoted epoch above 2^53 exactly
+    template: templates/configmap.yaml
+    set:
+      statusPageDomains.enabled: true
+      statusPageDomains.target: domains.example.com
+      statusPageDomains.epoch: "9007199254740993"
+    asserts:
+      - equal:
+          path: data.ZO_STATUS_PAGE_DOMAIN_EPOCH
+          value: "9007199254740993"
+  - it: renders the largest numeric epoch below 2^53 exactly
+    template: templates/configmap.yaml
+    set:
+      statusPageDomains.enabled: true
+      statusPageDomains.target: domains.example.com
+      statusPageDomains.epoch: 9.007199254740991e+15
+    asserts:
+      - equal:
+          path: data.ZO_STATUS_PAGE_DOMAIN_EPOCH
+          value: "9007199254740991"
+
+  # --- the listener is part of OpenObserve Enterprise ---
+  - it: fails without Enterprise
+    template: templates/scheduler-statefulset.yaml
+    set:
+      statusPageDomains.enabled: true
+      statusPageDomains.target: domains.example.com
+      enterprise.enabled: false
+    asserts:
+      - failedTemplate:
+          errorPattern: "statusPageDomains.enabled needs enterprise.enabled"

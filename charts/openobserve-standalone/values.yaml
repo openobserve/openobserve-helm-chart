@@ -440,6 +440,8 @@ statusPageDomains:
   # Without the wildcard no certificate is issued. With built-in TLS an apex domain, or a domain
   # behind a CDN that hides the CNAME, cannot be connected; proxy mode takes those.
   target: ""
+  # Ports of the listener in the pod, 1 to 65535. Each must differ from the other two and from
+  # config.ZO_HTTP_PORT and config.ZO_GRPC_PORT.
   ports:
     https: 5443 # TLS for custom domains
     http: 5088 # redirects to HTTPS, nothing else
@@ -457,7 +459,9 @@ statusPageDomains:
   acmeDirectory: "" # empty = OpenObserve's default (Let's Encrypt production)
   allowOrgs: [] # when set, only these organizations get certificates
   denyOrgs: [] # organizations that get no certificate and no serving
-  epoch: 1 # raise it after a database restore
+  # Raise it after a database restore. Write a value of 9007199254740992 (2^53) or more in quotes:
+  # a values file cannot hold a number that large exactly.
+  epoch: 1
   service:
     # A ClusterIP Service for the listener. The chart creates no load balancer: make your own and
     # attach it to this Service. The load balancer must:
@@ -477,11 +481,12 @@ statusPageDomains:
     # client IP preservation on the target groups, or PROXY protocol v2 with
     # proxyProtocol.enabled: true and proxyProtocol.trustedCidrs set to the VPC range.
     annotations: {}
+    # Ports of the Service, 1 to 65535 and different from each other.
     httpsPort: 443
     httpPort: 80
   # Seconds the terminating pod keeps serving before it is told to stop. Must be longer than the
-  # load balancer takes to remove a target. The pod's terminationGracePeriodSeconds is set to
-  # this plus 30.
+  # load balancer takes to remove a target, and at most 3600. The pod's
+  # terminationGracePeriodSeconds is set to this plus 30.
   preStopSeconds: 30
 
 certIssuer:

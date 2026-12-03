@@ -237,14 +237,14 @@ and `helm upgrade` with `gateway.enabled` fail with `no matches for kind "HTTPRo
   empty instead of made-up strings. If you rely on SMTP you already set both. Because the chart
   Secret changes, pods restart once on upgrade.
 
-### openobserve 1.1.13 / openobserve-standalone 1.1.9 — `statusPageDomains` (off by default)
+### openobserve 1.1.14 / openobserve-standalone 1.1.10 — `statusPageDomains` (off by default)
 
 Both charts gain a `statusPageDomains` block for built-in TLS on status page custom domains (see the
 chart READMEs). With `statusPageDomains.enabled: false`, the default, the chart adds no domain
 resources, ports or settings. The version bump changes the `helm.sh/chart` label. That label is part
 of the ConfigMap that feeds the `checksum/*config` pod annotations, so the OpenObserve pods restart
-once on upgrade, as they do on any chart version bump. `helm upgrade --reuse-values` from openobserve
-1.1.12 or openobserve-standalone 1.1.8 works: the block is absent from the stored values and the
+once on upgrade, as they do on any chart version bump. `helm upgrade --reuse-values` from an earlier
+chart version works: the block is absent from the stored values and the
 feature stays off.
 
 Turning it on adds container ports, a `preStop` delay and a `ClusterIP` Service for the listener. The

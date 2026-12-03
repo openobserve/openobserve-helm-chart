@@ -217,11 +217,11 @@ Usage: {{- $spd := include "openobserve.statusPageDomainsCfg" . | fromJson }}
   "preStopSeconds" 30
 -}}
 {{- $c := mustMergeOverwrite $defaults (deepCopy (.Values.statusPageDomains | default dict)) -}}
-{{- /* Helm parses --set integers as int64, and the JSON round trip would turn them into float64 and round an epoch above 2^53, so the epoch travels as a decimal string. */ -}}
+{{- /* The JSON round trip turns every number into a float64, which holds whole numbers exactly only below 2^53, so an epoch that is exact here travels as a decimal string. Helm reads a --set integer as int64, exact at any size, and a values-file number as float64, already rounded from 2^53 up: that one stays a float64 and statusPageDomainsValidate rejects it. */ -}}
 {{- $e := $c.epoch -}}
 {{- if or (kindIs "int64" $e) (kindIs "int" $e) -}}
 {{- $_ := set $c "epoch" (printf "%d" (int64 $e)) -}}
-{{- else if and (kindIs "float64" $e) (eq (floor $e) $e) -}}
+{{- else if and (kindIs "float64" $e) (eq (floor $e) $e) (lt $e 9007199254740992.0) -}}
 {{- $_ := set $c "epoch" (printf "%.0f" $e) -}}
 {{- end -}}
 {{- $c | toJson -}}
@@ -245,13 +245,18 @@ different hashes.
 {{- end }}
 
 {{/*
-Status page custom domains: fails the render when the feature is on without a target, or with a
-malformed setting. The chart holds no domain key: the app reads ZO_STATUS_PAGE_DOMAIN_ENCRYPTION_KEY
-or derives it from the master key. Included from configmap.yaml, which every OpenObserve workload
-hashes.
+Status page custom domains: fails the render when the feature is on without Enterprise or a target,
+or with a setting that Kubernetes or the app would only reject after the install. The chart holds no
+domain key: the app reads ZO_STATUS_PAGE_DOMAIN_ENCRYPTION_KEY or derives it from the master key.
+Included from configmap.yaml, which every OpenObserve workload hashes.
+Usage: {{- include "openobserve.statusPageDomainsValidate" (dict "cfg" $spd "Values" .Values) }}
 */}}
 {{- define "openobserve.statusPageDomainsValidate" -}}
-{{- $c := include "openobserve.statusPageDomainsCfg" . | fromJson -}}
+{{- $c := .cfg -}}
+{{- $values := .Values -}}
+{{- if not $values.enterprise.enabled -}}
+{{- fail "statusPageDomains.enabled needs enterprise.enabled: the domain listener is part of OpenObserve Enterprise, and without it nothing answers on the listener ports." -}}
+{{- end -}}
 {{- if not (has $c.probe (list "listener" "load_balancer")) -}}
 {{- fail (printf "statusPageDomains.probe must be \"listener\" or \"load_balancer\", got %q." (toString $c.probe)) -}}
 {{- end -}}
@@ -259,11 +264,39 @@ hashes.
 {{- fail "statusPageDomains.target is required when statusPageDomains.enabled is true: set the hostname customers point their CNAME at." -}}
 {{- end -}}
 {{- /* Whole numbers only: a lossy conversion would turn 0.5 seconds into 0, or a port into a different one. */ -}}
-{{- $whole := dict "preStopSeconds" $c.preStopSeconds "ports.https" $c.ports.https "ports.http" $c.ports.http "ports.health" $c.ports.health "service.httpsPort" $c.service.httpsPort "service.httpPort" $c.service.httpPort -}}
-{{- range $name, $v := $whole -}}
-{{- if not (and (kindIs "float64" $v) (eq (floor $v) $v) (ge $v 0.0)) -}}
-{{- fail (printf "statusPageDomains.%s must be a non-negative whole number, got %v." $name $v) -}}
+{{- $ports := dict "ports.https" $c.ports.https "ports.http" $c.ports.http "ports.health" $c.ports.health "service.httpsPort" $c.service.httpsPort "service.httpPort" $c.service.httpPort -}}
+{{- range $name, $v := $ports -}}
+{{- if not (and (kindIs "float64" $v) (eq (floor $v) $v) (ge $v 1.0) (le $v 65535.0)) -}}
+{{- fail (printf "statusPageDomains.%s must be a whole number from 1 to 65535, got %v." $name $v) -}}
 {{- end -}}
+{{- end -}}
+{{- /* The listener shares the pod with the main HTTP and gRPC servers, so these five ports must all differ. */ -}}
+{{- $taken := dict -}}
+{{- range list
+  (list "config.ZO_HTTP_PORT" $values.config.ZO_HTTP_PORT)
+  (list "config.ZO_GRPC_PORT" $values.config.ZO_GRPC_PORT)
+  (list "statusPageDomains.ports.https" $c.ports.https)
+  (list "statusPageDomains.ports.http" $c.ports.http)
+  (list "statusPageDomains.ports.health" $c.ports.health)
+-}}
+{{- $name := index . 0 -}}
+{{- $port := index . 1 | int64 | toString -}}
+{{- with get $taken $port -}}
+{{- fail (printf "%s and %s are both %s: every port of the pod must be different." . $name $port) -}}
+{{- end -}}
+{{- $_ := set $taken $port $name -}}
+{{- end -}}
+{{- if eq (int64 $c.service.httpsPort) (int64 $c.service.httpPort) -}}
+{{- fail (printf "statusPageDomains.service.httpsPort and statusPageDomains.service.httpPort are both %d: the Service needs two different ports." (int64 $c.service.httpsPort)) -}}
+{{- end -}}
+{{- /* 3600 seconds is the longest a cloud load balancer keeps a target it is removing. More than that only leaves pods in Terminating. */ -}}
+{{- $p := $c.preStopSeconds -}}
+{{- if not (and (kindIs "float64" $p) (eq (floor $p) $p) (ge $p 0.0) (le $p 3600.0)) -}}
+{{- fail (printf "statusPageDomains.preStopSeconds must be a whole number from 0 to 3600, got %v." $p) -}}
+{{- end -}}
+{{- /* A whole float64 reaches this point only at 2^53 or more (see statusPageDomainsCfg), where Helm has already rounded it. */ -}}
+{{- if and (kindIs "float64" $c.epoch) (eq (floor $c.epoch) $c.epoch) (ge $c.epoch 9007199254740992.0) -}}
+{{- fail "statusPageDomains.epoch is 9007199254740992 (2^53) or more and written as a number, which a values file cannot hold exactly: write it in quotes, for example epoch: \"9007199254740993\"." -}}
 {{- end -}}
 {{- $epoch := toString $c.epoch -}}
 {{- if not (regexMatch "^[0-9]+$" $epoch) -}}
@@ -278,15 +311,16 @@ hashes.
 
 {{/*
 Container ports of the status page domain listener. The names differ from the main `http` port.
+This helper and the two below take the settings from statusPageDomainsCfg:
+{{- include "openobserve.statusPageDomainsPorts" $spd }}
 */}}
 {{- define "openobserve.statusPageDomainsPorts" -}}
-{{- $c := include "openobserve.statusPageDomainsCfg" . | fromJson -}}
 - name: domain-https
-  containerPort: {{ int $c.ports.https }}
+  containerPort: {{ int .ports.https }}
 - name: domain-http
-  containerPort: {{ int $c.ports.http }}
+  containerPort: {{ int .ports.http }}
 - name: domain-health
-  containerPort: {{ int $c.ports.health }}
+  containerPort: {{ int .ports.health }}
 {{- end }}
 
 {{/*
@@ -294,14 +328,12 @@ preStop delay of a pod that runs the status page domain listener: it keeps servi
 balancer has removed it. statusPageDomainsGracePeriod is the pod grace period that goes with it.
 */}}
 {{- define "openobserve.statusPageDomainsLifecycle" -}}
-{{- $c := include "openobserve.statusPageDomainsCfg" . | fromJson -}}
 lifecycle:
   preStop:
     exec:
-      command: ["/bin/sh", "-c", "sleep {{ int $c.preStopSeconds }}"]
+      command: ["/bin/sh", "-c", "sleep {{ int .preStopSeconds }}"]
 {{- end }}
 
 {{- define "openobserve.statusPageDomainsGracePeriod" -}}
-{{- $c := include "openobserve.statusPageDomainsCfg" . | fromJson -}}
-{{- add (int $c.preStopSeconds) 30 -}}
+{{- add (int .preStopSeconds) 30 -}}
 {{- end }}

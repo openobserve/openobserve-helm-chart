@@ -197,7 +197,13 @@ statusPageDomains:
   target: domains.example.com      # the installation's base hostname; each customer gets their own name under it
 ```
 
-Rendering fails when the feature is on without `target`.
+Rendering fails when the feature is on and one of these holds:
+
+- `enterprise.enabled` is false, or `target` is empty.
+- A listener port or a Service port is outside 1 to 65535.
+- Two of `ports.https`, `ports.http`, `ports.health`, `config.ZO_HTTP_PORT` and `config.ZO_GRPC_PORT` are equal, or `service.httpsPort` equals `service.httpPort`.
+- `preStopSeconds` is above 3600.
+- `epoch` is a number of 9007199254740992 (2^53) or more. A values file cannot hold a number that large exactly, so write it in quotes: `epoch: "9007199254740993"`.
 
 The domain key encrypts certificate keys and the CA account key. It is not a chart value, and the chart renders none: the app reads `ZO_STATUS_PAGE_DOMAIN_ENCRYPTION_KEY` (64 random bytes, base64; create one with `openssl rand -base64 64 | tr -d '\n'`), or derives the key from the installation's master key (`O2_MASTER_ENCRYPTION_KEY`). Use one of:
 

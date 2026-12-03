@@ -279,7 +279,7 @@ data:
   ZO_TRACE_TIME_INDEX_ENABLED: "{{ .Values.config.ZO_TRACE_TIME_INDEX_ENABLED }}"
   {{- $spd := include "openobserve.statusPageDomainsCfg" . | fromJson }}
   {{- if $spd.enabled }}
-  {{- include "openobserve.statusPageDomainsValidate" . }}
+  {{- include "openobserve.statusPageDomainsValidate" (dict "cfg" $spd "Values" .Values) }}
   {{- with $spd }}
   # Status page custom domains (built-in TLS)
   ZO_STATUS_PAGE_DOMAIN_TARGET: {{ .target | quote }}

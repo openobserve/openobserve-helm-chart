@@ -39,7 +39,7 @@ spec:
         {{- end }}
     spec:
       {{- if $spd.enabled }}
-      terminationGracePeriodSeconds: {{ include "openobserve.statusPageDomainsGracePeriod" . }}
+      terminationGracePeriodSeconds: {{ include "openobserve.statusPageDomainsGracePeriod" $spd }}
       {{- end }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
@@ -79,7 +79,7 @@ spec:
             - name: grpc
               containerPort: {{ .Values.config.ZO_GRPC_PORT }}
             {{- if $spd.enabled }}
-            {{- include "openobserve.statusPageDomainsPorts" . | nindent 12 }}
+            {{- include "openobserve.statusPageDomainsPorts" $spd | nindent 12 }}
             {{- end }}
           {{- if .Values.probes.router.enabled }}
           livenessProbe:
@@ -93,7 +93,7 @@ spec:
             failureThreshold: {{ .Values.probes.router.config.livenessProbe.failureThreshold | default 3 }}
             {{- if $spd.enabled }}
             {{- /* The probe's own grace period replaces the pod's on a liveness restart, so it must cover the preStop sleep. */}}
-            terminationGracePeriodSeconds: {{ max (.Values.probes.router.config.livenessProbe.terminationGracePeriodSeconds | default 30 | int) (include "openobserve.statusPageDomainsGracePeriod" . | int) }}
+            terminationGracePeriodSeconds: {{ max (.Values.probes.router.config.livenessProbe.terminationGracePeriodSeconds | default 30 | int) (include "openobserve.statusPageDomainsGracePeriod" $spd | int) }}
             {{- else }}
             terminationGracePeriodSeconds: {{ .Values.probes.router.config.livenessProbe.terminationGracePeriodSeconds | default 30 }}
             {{- end }}
@@ -117,7 +117,7 @@ spec:
             failureThreshold: {{ .Values.probes.router.config.startupProbe.failureThreshold | default 3 }}
           {{- end }}
           {{- if $spd.enabled }}
-          {{- include "openobserve.statusPageDomainsLifecycle" . | nindent 10 }}
+          {{- include "openobserve.statusPageDomainsLifecycle" $spd | nindent 10 }}
           {{- end }}
           resources:
             {{- toYaml .Values.resources.router | nindent 12 }}
