@@ -534,3 +534,19 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "statusPageDomains.enabled needs enterprise.enabled"
+  - it: rejects the domain listener in super-cluster mode
+    template: templates/openobserve-statefulset.yaml
+    set:
+      statusPageDomains.enabled: true
+      statusPageDomains.target: domains.example.com
+      enterprise.parameters.O2_SUPER_CLUSTER_ENABLED: "true"
+    asserts:
+      - failedTemplate:
+          errorPattern: "statusPageDomains.enabled is incompatible with enterprise.parameters.O2_SUPER_CLUSTER_ENABLED=true"
+  - it: leaves the domain listener off in super-cluster mode by default
+    template: templates/domain-listener-service.yaml
+    set:
+      enterprise.parameters.O2_SUPER_CLUSTER_ENABLED: "true"
+    asserts:
+      - hasDocuments:
+          count: 0

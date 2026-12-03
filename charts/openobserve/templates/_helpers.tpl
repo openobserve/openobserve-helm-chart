@@ -257,6 +257,9 @@ Usage: {{- include "openobserve.statusPageDomainsValidate" (dict "cfg" $spd "Val
 {{- if not $values.enterprise.enabled -}}
 {{- fail "statusPageDomains.enabled needs enterprise.enabled: the domain listener is part of OpenObserve Enterprise, and without it nothing answers on the listener ports." -}}
 {{- end -}}
+{{- if eq ($values.enterprise.parameters.O2_SUPER_CLUSTER_ENABLED | toString) "true" -}}
+{{- fail "statusPageDomains.enabled is incompatible with enterprise.parameters.O2_SUPER_CLUSTER_ENABLED=true: OpenObserve does not start the domain listener in super-cluster mode." -}}
+{{- end -}}
 {{- if not (has $c.probe (list "listener" "load_balancer")) -}}
 {{- fail (printf "statusPageDomains.probe must be \"listener\" or \"load_balancer\", got %q." (toString $c.probe)) -}}
 {{- end -}}

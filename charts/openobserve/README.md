@@ -234,6 +234,7 @@ statusPageDomains:
 Rendering fails when the feature is on and one of these holds:
 
 - `enterprise.enabled` is false, or `target` is empty.
+- `enterprise.parameters.O2_SUPER_CLUSTER_ENABLED` is true. OpenObserve does not support custom domains in super-cluster mode, with either built-in TLS or proxy mode.
 - A listener port or a Service port is outside 1 to 65535.
 - Two of `ports.https`, `ports.http`, `ports.health`, `config.ZO_HTTP_PORT` and `config.ZO_GRPC_PORT` are equal, or `service.httpsPort` equals `service.httpPort`.
 - `preStopSeconds` is above 3600.
