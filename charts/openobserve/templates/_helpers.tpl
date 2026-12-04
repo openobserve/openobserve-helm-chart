@@ -148,6 +148,21 @@ Effective ZO_REPORT_SERVER_SECRET: the user's value, else the one in the existin
 {{- end }}
 
 {{/*
+Effective O2_AI_INTERNAL_SECRET: the user's value; else, with O2 AI on and no externalSecret, the one in the
+existing chart Secret, else a new random one. Without it, O2 AI and Enterprise images refuse AI approvals and
+identity-bound AI actions.
+*/}}
+{{- define "openobserve.aiInternalSecret" -}}
+{{- if and (not .Values.auth.O2_AI_INTERNAL_SECRET) .Values.enterprise.enabled .Values.enterprise.o2ai.enabled (not .Values.externalSecret.enabled) -}}
+{{- $existing := lookup "v1" "Secret" .Release.Namespace (include "openobserve.fullname" .) | default dict -}}
+{{- $stored := dig "data" "O2_AI_INTERNAL_SECRET" "" $existing | b64dec -}}
+{{- /* Cached in .Values so every include in one render (Secret and all checksums) sees the same value. */ -}}
+{{- $_ := set .Values.auth "O2_AI_INTERNAL_SECRET" ($stored | default (randAlphaNum 48)) -}}
+{{- end -}}
+{{- .Values.auth.O2_AI_INTERNAL_SECRET -}}
+{{- end }}
+
+{{/*
 OpenFGA datastore URI, built the same way the OpenFGA Deployment used to inline it. Empty when the
 chart has no source for it. With externalSecret, OpenFGA reads OPENFGA_DATASTORE_URI from the
 external Secret via envFrom; otherwise nothing sets it, as before.
