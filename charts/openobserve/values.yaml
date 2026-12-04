@@ -217,7 +217,7 @@ externalSecret:
 #   ZO_REPORT_USER_PASSWORD: ""
 #   ZO_SMTP_USER_NAME: "" # your SMTP username
 #   ZO_SMTP_PASSWORD: "" # your SMTP password
-#   O2_AI_INTERNAL_SECRET: "" # Optional; when present it is injected into both OpenObserve and o2ai (see auth.O2_AI_INTERNAL_SECRET)
+#   O2_AI_INTERNAL_SECRET: "" # Required when enterprise.o2ai.enabled; injected into both OpenObserve and o2ai (see auth.O2_AI_INTERNAL_SECRET)
 #   O2_MASTER_ENCRYPTION_KEY: "" # Optional; encrypts stored secrets at rest (see enterprise.parameters.ZO_MASTER_ENCRYPTION_KEY)
 #   # With externalSecret the chart also keeps the values below in its ConfigMap. Values set here win over it.
 #   # For the tokens, also leave the chart values (config.*, enterprise.parameters.*) empty so the ConfigMap
@@ -254,9 +254,8 @@ auth:
   O2_AI_API_KEY: "" # AI API key for o2ai
   O2_MCP_USERNAME: "" # MCP authentication username for o2ai (optional)
   O2_MCP_PASSWORD: "" # MCP authentication password for o2ai (optional)
-  # Shared secret between OpenObserve and o2ai (optional, opt-in). When set, o2ai gets it as O2_INTERNAL_API_SECRET
-  # and rejects sre-rca calls without a matching x-o2-internal-secret header; OpenObserve gets it as O2_AI_INTERNAL_SECRET
-  # and sends that header. Requires an OpenObserve image that sends the header. Generate with: openssl rand -hex 32
+  # Secret shared by OpenObserve and o2ai; empty means the chart generates one and keeps it across upgrades.
+  # Set it yourself with helm template, ArgoCD or externalSecret: see "Internal Secret Between OpenObserve and O2 AI" in the README.
   O2_AI_INTERNAL_SECRET: ""
 
 config:

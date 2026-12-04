@@ -143,31 +143,22 @@ aiGateway:
 
 **Deploy Envoy Gateway and AI Gateway**: For instructions on deploying Envoy Gateway with AI routing capabilities, rate limiting, and metrics blocking, see: [https://github.com/openobserve/o2-envoy-gateway](https://github.com/openobserve/o2-envoy-gateway)
 
-#### Internal Secret Between OpenObserve and O2 AI (optional)
+#### Internal Secret Between OpenObserve and O2 AI
 
-Set `auth.O2_AI_INTERNAL_SECRET` to make O2 AI accept incident root-cause-analysis (`sre-rca`) requests only from callers that present a shared secret:
+OpenObserve and O2 AI share one secret: O2 AI gets it as `O2_INTERNAL_API_SECRET` and the OpenObserve container as `O2_AI_INTERNAL_SECRET`. It authenticates OpenObserve's calls to O2 AI, such as incident root-cause analysis (`sre-rca`), and signs AI chat approvals. With `enterprise.o2ai.enabled: true` it is required: without it, newer O2 AI and OpenObserve Enterprise images start, log an error and refuse AI approvals and identity-bound AI actions.
+
+If `auth.O2_AI_INTERNAL_SECRET` is empty, the chart generates a random value on install, stores it in the chart's Secret and keeps it on later `helm upgrade`s. To choose the value yourself:
 
 ```yaml
 auth:
   O2_AI_INTERNAL_SECRET: "<random value, e.g. from: openssl rand -hex 32>"
 ```
 
-When set, the value is stored in the chart's Secret and the same value is given to both sides:
+With `helm template` or ArgoCD the chart cannot read the existing Secret, so an empty value changes on every render: set `auth.O2_AI_INTERNAL_SECRET` explicitly.
 
-- the O2 AI container as `O2_INTERNAL_API_SECRET`: it rejects `sre-rca` requests with 401 unless the `x-o2-internal-secret` header matches
-- the OpenObserve container as `O2_AI_INTERNAL_SECRET`: it sends that header on `sre-rca` calls
+OpenObserve sends the secret on `sre-rca` calls from v0.40.34; with an older image those calls get 401 from O2 AI.
 
-This is opt-in and empty by default, in which case nothing is set on either side. Only enable it with an OpenObserve image that sends the `x-o2-internal-secret` header; an older image would get 401 from the agent and incident RCA would stop working. Once it is set, you can also make O2 AI refuse to start without the secret:
-
-```yaml
-enterprise:
-  o2ai:
-    extraEnv:
-      - name: O2_REQUIRE_INTERNAL_SECRET
-        value: "true"
-```
-
-Setting or changing the value through `auth.O2_AI_INTERNAL_SECRET` restarts O2 AI and the OpenObserve pods together, because each pod template carries a checksum of it, so both sides switch at the same time.
+Setting or changing the value restarts O2 AI and the OpenObserve pods together, because each pod template carries a checksum of it, so both sides switch at the same time.
 
 #### Important Notes
 

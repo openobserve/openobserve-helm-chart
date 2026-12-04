@@ -30,7 +30,7 @@ spec:
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/o2ai-configmap.yaml") . | sha256sum }}
         {{- include "openobserve.secretChecksumAnnotation" . | nindent 8 }}
-        {{- with .Values.auth.O2_AI_INTERNAL_SECRET }}
+        {{- with include "openobserve.aiInternalSecret" . }}
         checksum/o2-ai-internal-secret: {{ printf "%s-%s" $.Release.Name . | sha256sum }}
         {{- end }}
         {{- with .Values.podAnnotations.o2ai }}
@@ -77,13 +77,12 @@ spec:
                   name: {{ include "openobserve.fullname" . }}
                   key: O2_MCP_PASSWORD
             {{- end }}
-            {{- if .Values.auth.O2_AI_INTERNAL_SECRET }}
             - name: O2_INTERNAL_API_SECRET
               valueFrom:
                 secretKeyRef:
                   name: {{ include "openobserve.fullname" . }}
                   key: O2_AI_INTERNAL_SECRET
-            {{- end }}
+                  optional: true
             {{- with .Values.enterprise.o2ai.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
