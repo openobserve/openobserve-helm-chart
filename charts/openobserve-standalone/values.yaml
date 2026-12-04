@@ -86,6 +86,16 @@ headless:
     annotations: {}
 
 # Credentials for authentication
+# ZO_REPORT_SERVER_SECRET from a Secret you manage instead of the one the chart creates.
+# Without it the chart generates the value and reads it back with `lookup` on later upgrades.
+# `helm template`, and tools that render with it such as Argo CD, have no
+# `lookup`, so every render gets a new random value, and its checksum annotation restarts the
+# pods that read it on every sync. Name a Secret in the release namespace with the key
+# ZO_REPORT_SERVER_SECRET here: the chart then creates no Secret of its own and sets no
+# checksum for it, so restart the pods yourself when you rotate the value.
+reportServerSecret:
+  existingSecret: ""
+
 auth:
   # Either specify root user credentials here, or use an existing secret.
 
@@ -103,7 +113,7 @@ auth:
   # and rejects sre-rca calls without a matching x-o2-internal-secret header; OpenObserve gets it as O2_AI_INTERNAL_SECRET
   # and sends that header. Requires an OpenObserve image that sends the header. Generate with: openssl rand -hex 32
   O2_AI_INTERNAL_SECRET: ""
-  ZO_REPORT_SERVER_SECRET: "" # Shared by OpenObserve and the report server; empty means the chart generates one and keeps it across upgrades
+  ZO_REPORT_SERVER_SECRET: "" # Shared by OpenObserve and the report server; empty means the chart generates one and keeps it across upgrades (see reportServerSecret.existingSecret)
 
   existingRootUserSecret:
     # Existing secret with OpenObserve root user credentials.

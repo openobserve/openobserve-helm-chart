@@ -266,6 +266,19 @@ until you set the mode. Existing domains keep being served meanwhile, and none c
 verified. Once the mode is on, every domain is checked for its TXT record; a domain whose record was
 removed has 72 hours to get it again, so tell the owners first.
 
+### openobserve 1.1.15 / openobserve-standalone 1.1.11: `reportServerSecret.existingSecret`
+
+Both charts gain `reportServerSecret.existingSecret`, the name of a Secret in the release namespace
+holding `ZO_REPORT_SERVER_SECRET`. With it set, the chart creates no `<fullname>-report-server`
+Secret, the pods read the value from yours, and they carry no `checksum/report-server-secret`
+annotation, so rotating the value needs a restart you do yourself. Use it when you render with
+`helm template` or Argo CD: without `lookup` the chart generates a new value on every render, and
+its checksum restarts the pods that read it on every sync. Empty, the default, changes nothing. The
+version bump restarts the OpenObserve pods once, as any chart version bump does.
+
+If you move an existing installation to it, copy the current value into your Secret first, or the
+report server and OpenObserve pick up the new one together on their next restart.
+
 ## Application upgrades
 
 For OpenObserve application upgrades (the `appVersion` / image tag), always consult the
