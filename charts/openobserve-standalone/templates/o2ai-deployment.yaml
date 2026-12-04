@@ -77,12 +77,17 @@ spec:
                   name: {{ include "openobserve.fullname" . }}
                   key: O2_MCP_PASSWORD
             {{- end }}
+            {{- /* A duplicate env name fails server-side apply, so a user-set value replaces this entry. */}}
+            {{- $userAiSecret := false }}
+            {{- range .Values.enterprise.o2ai.extraEnv }}{{ if eq .name "O2_INTERNAL_API_SECRET" }}{{ $userAiSecret = true }}{{ end }}{{ end }}
+            {{- if not $userAiSecret }}
             - name: O2_INTERNAL_API_SECRET
               valueFrom:
                 secretKeyRef:
                   name: {{ include "openobserve.fullname" . }}
                   key: O2_AI_INTERNAL_SECRET
                   optional: true
+            {{- end }}
             {{- with .Values.enterprise.o2ai.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
