@@ -7,8 +7,14 @@ exporters:
     endpoint: https://api.openobserve.ai/api/default/
     headers:
       Authorization: Basic YOUR_BASE64_ENCODED_AUTH
-    sending_queue:
-      # Exporter-level batching replaces the deprecated batch processor.
+    # Exporter-level batching replaces the deprecated batch processor.
+    # The eBPF collector's otlphttp/gateway exporter reads this block too, so overrides here
+    # apply to it as well.
+    sending_queue: &sendingQueue
+      # Pinned so batch.min_size stays valid if the upstream queue defaults change:
+      # with sizer: items, min_size must be <= queue_size.
+      sizer: requests
+      queue_size: 1000
       # Same sizes as the old processor: send at 2000 items or after 5s, split above 5000.
       batch:
         flush_timeout: 5s
@@ -20,12 +26,7 @@ exporters:
     headers:
       Authorization: Basic CHANGEME_BASE64_ENCODED_AUTH
       stream-name: k8s_events
-    sending_queue:
-      batch:
-        flush_timeout: 5s
-        min_size: 2000
-        max_size: 5000
-        sizer: items
+    sending_queue: *sendingQueue
 
 k8sCluster: "cluster1"
 

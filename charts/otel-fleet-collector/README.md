@@ -174,6 +174,11 @@ service:
       exporters: [otlphttp/openobserve]
 ```
 
+`sending_queue.batch` replaces the deprecated `batch` processor and needs a collector with
+exporter-level batching (v0.138.0 or later; the chart ships 0.165.0). Its defaults differ from
+the old processor's (`min_size: 8192` items, `flush_timeout: 200ms`), so set `min_size`,
+`max_size` and `flush_timeout` if you need specific request sizes.
+
 `k8s.pod.name` and `k8s.pod.ip` describe the pod that wrote the log line, so they come from the
 file path and the `k8sattributes` processor, never from `K8S_POD_NAME`: that one is the
 collector's own pod. `k8sattributes` uses the `agent.clusterRole` permissions, and

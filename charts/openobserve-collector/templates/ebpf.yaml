@@ -181,12 +181,11 @@ spec:
       {{- if .Values.gateway.enabled }}
       otlphttp/gateway:
         endpoint: http://{{ include "openobserve-collector.fullname" . }}-gateway-collector.{{ .Release.Namespace }}.svc.{{ .Values.clusterDomain }}:4318
+        {{- /* Same queue and batch settings as otlphttp/openobserve, so overrides reach this exporter. */}}
+        {{- with (index .Values.exporters "otlphttp/openobserve" | default dict).sending_queue }}
         sending_queue:
-          batch:
-            flush_timeout: 5s
-            min_size: 2000
-            max_size: 5000
-            sizer: items
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
       {{- else }}
       otlphttp/openobserve:
         {{- toYaml (index .Values.exporters "otlphttp/openobserve") | nindent 8 }}

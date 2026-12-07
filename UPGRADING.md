@@ -25,17 +25,39 @@ steps. Chart versions follow [Semantic Versioning](https://semver.org/); a bump 
 
 The deprecated OpenTelemetry Collector `batch` processor is gone. Batching now happens in each
 exporter's `sending_queue.batch`, with the same sizes as before (`min_size: 2000`,
-`max_size: 5000`, `flush_timeout: 5s`, `sizer: items`). See the
+`max_size: 5000`, `flush_timeout: 5s`, `sizer: items`). The queue's own `sizer: requests` and
+`queue_size: 1000` are now set explicitly instead of relying on upstream defaults. See the
 [OpenTelemetry announcement](https://opentelemetry.io/blog/2026/collector-batching-migration/).
 
 - Default values need no change.
 - If you override `agent.service`, `gateway.service`, or a pipeline's `processors` list and it
-  still names `batch`, remove `batch` from the list, or the collector fails to start because
-  `batch` is no longer configured. Move any custom `batch` settings to
-  `exporters.<name>.sending_queue.batch` (`send_batch_size` → `min_size`,
-  `send_batch_max_size` → `max_size`, `timeout` → `flush_timeout`).
-- If you replace `exporters` with your own exporters, add `sending_queue: {batch: {}}` (or your
-  own sizes) to keep batching.
+  still names `batch`, remove `batch` from the list. The chart now fails at render time with a
+  message naming the pipeline, instead of deploying a collector that cannot start.
+- If you set `agent.processors.batch` or `gateway.processors.batch` (for example to keep
+  requests under an ingest limit), move those settings to `exporters.<name>.sending_queue.batch`
+  (`send_batch_size` → `min_size`, `send_batch_max_size` → `max_size`, `timeout` →
+  `flush_timeout`). The chart fails at render time if `processors.batch` is set but no pipeline
+  uses it, so the tuning is never silently ignored. Defining a `batch` processor and listing it
+  in a pipeline yourself is still allowed.
+- The eBPF collector's `otlphttp/gateway` exporter reads `exporters.otlphttp/openobserve.sending_queue`,
+  so overrides there apply to it too.
+- If you replace `exporters` with your own exporters, add a `sending_queue` to keep batching.
+  `sending_queue: {batch: {}}` uses the upstream defaults (`min_size: 8192`,
+  `flush_timeout: 200ms`), not the chart's previous sizes. To keep the previous behaviour:
+
+  ```yaml
+  exporters:
+    otlphttp/openobserve:
+      # endpoint, headers ...
+      sending_queue:
+        sizer: requests
+        queue_size: 1000
+        batch:
+          flush_timeout: 5s
+          min_size: 2000
+          max_size: 5000
+          sizer: items
+  ```
 
 ### openobserve-standalone — Postgres DSN moved to the Secret
 

@@ -289,7 +289,9 @@ processors:
 exporters:
   otlphttp/gateway:
     endpoint: http://<fullname>-gateway-collector.<namespace>.svc.<clusterDomain>:4318
-    sending_queue:
+    sending_queue:   # copied from exporters.otlphttp/openobserve.sending_queue
+      sizer: requests
+      queue_size: 1000
       batch:
         flush_timeout: 5s
         min_size: 2000
@@ -306,9 +308,9 @@ service:
 The template defines these processors itself: `filter/node_processes` drops spans
 from processes outside any pod (see [Where spans go](#where-spans-go)), `attributes`
 is the same `k8s_cluster` insert the agent template injects. There is no `batch`
-processor: `otlphttp/gateway` batches in its `sending_queue` with the same sizes as the
-chart's other exporters, and uses the same gateway address as the `Instrumentation`
-resources.
+processor: `otlphttp/gateway` takes its `sending_queue` (queue and batch sizes) from
+`exporters.otlphttp/openobserve.sending_queue`, so overrides there apply here too, and it
+uses the same gateway address as the `Instrumentation` resources.
 `memory_limiter` is set from `ebpf.memoryLimiter`, which defaults to the agent's
 values (`check_interval: 1s`, `limit_mib: 512`, `spike_limit_mib: 128`). It takes
 fixed sizes rather than percentages because the host's `/sys/fs/cgroup` is mounted

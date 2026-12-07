@@ -1,4 +1,5 @@
 {{- if .Values.agent.enabled }}
+{{- include "openobserve-collector.validateBatch" (dict "component" "agent" "values" .Values.agent) }}
 apiVersion: opentelemetry.io/v1beta1
 kind: OpenTelemetryCollector
 {{- $agentLabels := include "openobserve-collector.labels" . | fromYaml | default (dict) }}
