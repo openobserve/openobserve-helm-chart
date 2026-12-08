@@ -19,7 +19,7 @@ endpoint); each metric is stored as its own stream, named after the metric.
 | [kube-scheduler](#8-kube-scheduler) | Gateway | 30s | Scheduling latency, queue depth |
 | [kube-controller-manager](#9-kube-controller-manager) | Gateway | 30s | Reconciliation errors, queue depth |
 | [prometheus-autodiscovery](#10-prometheus-autodiscovery) | Gateway | 30s | Any annotated pod's custom metrics |
-| [k8s_cluster](#11-k8s-cluster) | Gateway | 10s | Cluster-level resource usage/conditions |
+| [k8s_cluster](#11-k8s-cluster) | Gateway | 30s | Node allocatable CPU and memory |
 | [servicegraph](#12-service-graph) | Gateway | off by default | Service-to-service call metrics |
 | [eBPF network flows](#13-ebpf-network-flows) | eBPF DaemonSet (per node) | off by default | Bytes between workloads, any TCP or UDP protocol |
 
@@ -431,41 +431,42 @@ annotations:
 
 ## 11. K8s Cluster
 
-**Receiver:** `k8s_cluster`
-**Interval:** 10s
+**Receiver:** `k8s_cluster` (pipeline `metrics/k8s_cluster`)
+**Interval:** 30s
+**Source:** Kubernetes API
 
-Cluster-level resource allocation metrics from the Kubernetes API:
+Node capacity, to divide kubeletstats node usage (section 2) by.
 
 | Metric | Description |
 |--------|-------------|
-| `k8s.node.condition_ready` | Node Ready condition (1=true, 0=false) |
-| `k8s.node.condition_memory_pressure` | Node MemoryPressure condition |
-| `k8s.node.condition_disk_pressure` | Node DiskPressure condition |
-| `k8s.node.condition_pid_pressure` | Node PIDPressure condition |
-| `k8s.node.allocatable_cpu` | Allocatable CPU on the node |
-| `k8s.node.allocatable_memory` | Allocatable memory on the node |
-| `k8s.node.allocatable_storage` | Allocatable storage on the node |
-| `k8s.deployment.available` | Available replicas in a deployment |
-| `k8s.deployment.desired` | Desired replicas in a deployment |
-| `k8s.replicaset.available` | Available replicas in a replicaset |
-| `k8s.replicaset.desired` | Desired replicas in a replicaset |
-| `k8s.daemonset.ready_nodes` | Ready nodes for a daemonset |
-| `k8s.daemonset.desired_scheduled_nodes` | Desired scheduled nodes |
-| `k8s.daemonset.current_scheduled_nodes` | Currently scheduled nodes |
-| `k8s.daemonset.misscheduled_nodes` | Misscheduled nodes |
-| `k8s.statefulset.ready_replicas` | Ready replicas in a statefulset |
-| `k8s.statefulset.desired_replicas` | Desired replicas |
-| `k8s.namespace.phase` | Namespace phase (1=active, 0=terminating) |
-| `k8s.pod.phase` | Pod phase encoded as numeric value |
-| `k8s.container.ready` | Container readiness (1=ready, 0=not) |
-| `k8s.container.restarts` | Container restart count |
-| `k8s.cronjob.active_jobs` | Active jobs for a CronJob |
-| `k8s.hpa.current_replicas` | Current HPA replica count |
-| `k8s.hpa.desired_replicas` | Desired HPA replica count |
-| `k8s.hpa.max_replicas` | HPA max replica limit |
-| `k8s.hpa.min_replicas` | HPA min replica limit |
+| `k8s.node.allocatable_cpu` | Allocatable CPU on the node, in cores |
+| `k8s.node.allocatable_memory` | Allocatable memory on the node, in bytes |
 
-> Note: `k8s.container.cpu_limit/request` and `k8s.container.memory_limit/request` are **disabled** (redundant with kubeletstats).
+Node utilization in percent (PromQL):
+
+```promql
+# CPU
+100 * max by (k8s_cluster, k8s_node_name) (k8s_node_cpu_usage)
+    / max by (k8s_cluster, k8s_node_name) (k8s_node_allocatable_cpu)
+
+# Memory
+100 * max by (k8s_cluster, k8s_node_name) (k8s_node_memory_working_set)
+    / max by (k8s_cluster, k8s_node_name) (k8s_node_allocatable_memory)
+```
+
+The two sides carry different labels (kubeletstats adds `host_name` and `os_type`, and each
+has its own `instrumentation_library_name`), so a plain division matches nothing: aggregate
+both sides to the node first. Allocatable is node capacity minus what the kubelet reserves
+for the system, so usage can exceed it and the result can go over 100.
+
+kube-state-metrics (section 4) also reports allocatable, as `kube_node_status_allocatable`,
+but labels the node `node` instead of `k8s_node_name`.
+
+The `filter/k8s_cluster_allocatable` processor drops the receiver's other metrics (node
+conditions, pods, containers, workloads), which kube-state-metrics already covers. To keep
+them, remove it from `gateway.service.pipelines.metrics/k8s_cluster.processors`. The filter
+does not reduce the receiver's own work: it still lists and watches pods, ReplicaSets and
+other workload objects across the cluster.
 
 ---
 
