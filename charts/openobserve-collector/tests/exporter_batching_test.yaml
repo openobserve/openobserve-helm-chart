@@ -1,0 +1,105 @@
+suite: exporter batching (batch processor removed)
+templates:
+  - templates/agent.yaml
+  - templates/gateway.yaml
+  - templates/ebpf.yaml
+tests:
+  - it: agent pipelines do not use the batch processor
+    template: templates/agent.yaml
+    asserts:
+      - notExists:
+          path: spec.config.processors.batch
+      - notContains:
+          path: spec.config.service.pipelines.logs.processors
+          content: batch
+      - notContains:
+          path: spec.config.service.pipelines.metrics.processors
+          content: batch
+
+  - it: gateway pipelines do not use the batch processor
+    template: templates/gateway.yaml
+    asserts:
+      - notExists:
+          path: spec.config.processors.batch
+      - notContains:
+          path: spec.config.service.pipelines.logs.processors
+          content: batch
+      - notContains:
+          path: spec.config.service.pipelines.metrics.processors
+          content: batch
+      - notContains:
+          path: spec.config.service.pipelines.traces.processors
+          content: batch
+      - notContains:
+          path: spec.config.service.pipelines["logs/k8s_events"].processors
+          content: batch
+
+  - it: exporters batch in the sending queue with pinned queue settings
+    template: templates/gateway.yaml
+    asserts:
+      - equal:
+          path: spec.config.exporters["otlphttp/openobserve"].sending_queue
+          value: &queue
+            sizer: requests
+            queue_size: 1000
+            batch:
+              flush_timeout: 5s
+              min_size: 2000
+              max_size: 5000
+              sizer: items
+      - equal:
+          path: spec.config.exporters["otlphttp/openobserve_k8s_events"].sending_queue
+          value: *queue
+
+  - it: eBPF gateway exporter takes the queue settings from values
+    template: templates/ebpf.yaml
+    set:
+      ebpf.enabled: true
+      ebpf.trace.ports: [8080]
+      ebpf.network.enabled: true
+      exporters:
+        otlphttp/openobserve:
+          sending_queue:
+            batch:
+              min_size: 500
+    asserts:
+      - notExists:
+          path: spec.config.processors.batch
+      - notContains:
+          path: spec.config.service.pipelines.traces.processors
+          content: batch
+      - notContains:
+          path: spec.config.service.pipelines.metrics.processors
+          content: batch
+      - equal:
+          path: spec.config.exporters["otlphttp/gateway"].sending_queue.batch.min_size
+          value: 500
+      - equal:
+          path: spec.config.exporters["otlphttp/gateway"].sending_queue.batch.max_size
+          value: 5000
+
+  - it: fails when a pipeline override still lists batch
+    template: templates/gateway.yaml
+    set:
+      gateway.service.pipelines.logs.processors: [memory_limiter, k8sattributes, batch]
+    asserts:
+      - failedTemplate:
+          errorPattern: 'gateway.service.pipelines.logs.processors lists "batch"'
+
+  - it: fails when batch processor tuning would be ignored
+    template: templates/agent.yaml
+    set:
+      agent.processors.batch.send_batch_size: 1000
+    asserts:
+      - failedTemplate:
+          errorPattern: "agent.processors.batch is set, but no pipeline uses it"
+
+  - it: allows a batch processor that is defined and used
+    template: templates/agent.yaml
+    set:
+      agent.processors.batch.send_batch_size: 1000
+      agent.service.pipelines.logs.processors: [memory_limiter, batch]
+    asserts:
+      - contains:
+          path: spec.config.service.pipelines.logs.processors
+          content: batch
