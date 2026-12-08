@@ -1,0 +1,16 @@
+suite: ZO_DYNAMIC_PARTITION_STREAM_TYPES in the ConfigMap
+templates:
+  - templates/configmap.yaml
+tests:
+  - it: renders empty by default, matching the server default
+    asserts:
+      - equal:
+          path: data.ZO_DYNAMIC_PARTITION_STREAM_TYPES
+          value: ""
+  - it: renders the configured stream types
+    set:
+      config.ZO_DYNAMIC_PARTITION_STREAM_TYPES: metrics
+    asserts:
+      - equal:
+          path: data.ZO_DYNAMIC_PARTITION_STREAM_TYPES
+          value: metrics
