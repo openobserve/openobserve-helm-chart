@@ -138,6 +138,8 @@ Only filesystem IOPS metrics are kept (all others dropped):
 
 > Metrics with no `pod` label (host-level cgroups) are dropped.
 
+> These series carry no `service.name`. The job is renamed to `kubelet`, and the prometheus receiver would otherwise stamp that as the service of every container. The gateway's `transform/drop_scrape_job_service` processor removes it (see section 4).
+
 ---
 
 ## 4. Kube-State-Metrics
@@ -145,6 +147,8 @@ Only filesystem IOPS metrics are kept (all others dropped):
 **Receiver:** `prometheus` (job: `kube-state-metrics`)
 **Interval:** 30s
 **Endpoint:** `kube-state-metrics.kube-system.svc.cluster.local:8080`
+
+> **No `service.name` on these series.** The prometheus receiver sets `service.name` to the scrape job's name and `service.instance.id` to the target. Every series here describes some other pod or workload, so `kube-state-metrics` would be the wrong service for all of them, and service correlation (for example from a pod alert to that workload's logs and traces) would search for the exporter instead. The gateway's `transform/drop_scrape_job_service` processor removes both attributes from this job and from cadvisor's `kubelet` job. Use the `namespace` and `pod` labels to identify the workload. OTLP data and the other scrape jobs keep their `service.name`.
 
 ### Pods
 

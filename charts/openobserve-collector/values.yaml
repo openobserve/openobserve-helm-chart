@@ -888,6 +888,20 @@ gateway:
     filter/k8s_cluster_allocatable:
       metric_conditions:
         - not HasPrefix(metric.name, "k8s.node.allocatable_")
+    # The prometheus receiver sets service.name to the scrape job's name. The kube-state-metrics
+    # and cadvisor (job renamed to "kubelet") series each describe some other pod, so that label
+    # would file every workload under the exporter and break service correlation. Remove it, so
+    # those series carry no service rather than a wrong one. url.scheme is only set by the
+    # prometheus receiver, so OTLP data and the other scrape jobs are never touched.
+    transform/drop_scrape_job_service:
+      error_mode: ignore
+      metric_statements:
+        - context: resource
+          conditions:
+            - resource.attributes["url.scheme"] != nil and (resource.attributes["service.name"] == "kube-state-metrics" or resource.attributes["service.name"] == "kubelet")
+          statements:
+            - delete_key(resource.attributes, "service.name")
+            - delete_key(resource.attributes, "service.instance.id")
     memory_limiter:
       check_interval: 1s
       limit_mib: 1024
@@ -1014,7 +1028,7 @@ gateway:
       metrics:
         receivers: [otlp, prometheus]
         processors:
-          [memory_limiter, resourcedetection, attributes, k8sattributes, batch]
+          [memory_limiter, resourcedetection, attributes, k8sattributes, transform/drop_scrape_job_service, batch]
         exporters: [otlphttp/openobserve]
       metrics/k8s_cluster:
         receivers: [k8s_cluster]
