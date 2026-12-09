@@ -137,6 +137,9 @@ ebpf:
   # Runs the pods on the host network. Works with or without trace selectors.
   network:
     enabled: false
+    # Failed TCP connection attempts between workloads with the reason
+    # (obi.stat.tcp.failed.connections). On with network flows; set false to send flows only.
+    failedConnections: true
   # Extra environment variables for the eBPF collector pods (see agent.extraEnv).
   extraEnv: []
   nodeSelector: {}
