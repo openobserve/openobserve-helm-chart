@@ -22,6 +22,7 @@ endpoint); each metric is stored as its own stream, named after the metric.
 | [k8s_cluster](#11-k8s-cluster) | Gateway | 30s | Node allocatable CPU and memory |
 | [servicegraph](#12-service-graph) | Gateway | off by default | Service-to-service call metrics |
 | [eBPF network flows](#13-ebpf-network-flows) | eBPF DaemonSet (per node) | off by default | Bytes between workloads, any TCP or UDP protocol |
+| [eBPF failed connections](#14-ebpf-failed-connections) | eBPF DaemonSet (per node) | on with network flows | Failed TCP connects between workloads, with reason |
 
 ---
 
@@ -591,3 +592,54 @@ the flows. It is not an end of the flow: the eBPF pods use the node's network, a
 values seen were the node's pod-network bridge or overlay address (e.g. `cni0` or
 `flannel.1`), not a pod's.
 
+---
+
+## 14. eBPF Failed Connections
+
+**Receiver:** `obi` in the eBPF DaemonSet (`<fullname>-ebpf`), with `ebpf.enabled: true` and `ebpf.network.enabled: true`; off with `ebpf.network.failedConnections: false`
+**Source:** eBPF tracepoint on TCP socket state changes on the reporting node (the client's node for failed connects)
+
+| Metric | Description |
+|--------|-------------|
+| `obi.stat.tcp.failed.connections` | TCP connections that failed, by reason (cumulative counter). Queried as `obi_stat_tcp_failed_connections` |
+
+**Labels:**
+
+| Label | Values |
+|-------|--------|
+| `reason` | `refused` (RST to the SYN: nothing listens, or a reject rule), `reset`, `timed-out`, `host-unreachable`, `net-unreachable`, `unknown` (the application closed the socket before the network answered), `other` |
+| `network_tcp_handshake_role` | `client`, `server` or `unknown` |
+| `k8s_src_owner_name`, `k8s_dst_owner_name` | Owning workload, as in [§13](#13-ebpf-network-flows) |
+| `k8s_src_owner_type`, `k8s_dst_owner_type` | As in §13, including its CronJob and Deployment guesses |
+| `k8s_src_namespace`, `k8s_dst_namespace` | Namespace; empty for nodes and outside addresses |
+| `host_id` | Machine ID of the node that reported the failure (not the node name) |
+| `k8s_cluster_name` | From OBI; often empty (filled only from eksctl, AKS or Cluster API node labels). Use `k8s_cluster` |
+| `k8s_cluster` | From `k8sCluster` |
+
+IP addresses and ports are not included, which keeps the number of series low.
+
+A connection that a NetworkPolicy silently drops shows as `timed-out` after the kernel's
+connect timeout (about 127 s by default), or as `unknown` when the application gives up
+first; a reject or no listener shows as `refused`. The counter cannot tell a policy drop
+from a dead destination or a firewall. Observed on a kind cluster with Calico: a client
+behind a default-deny ingress policy produced `unknown` with a 3 s connect timeout and
+`timed-out` when it waited for the kernel; a port with no listener produced `refused`.
+
+A connect through a Service ClusterIP names the Service (`k8s_dst_owner_type="Service"`),
+not the workload behind it, as in §13.
+
+Rows with `network_tcp_handshake_role="server"` do not exist for dropped SYNs: the server
+never sees them. The client's node reports each attempt once, so no `max` across `host_id`
+is needed; `sum` the rows. Server and `unknown` roles appear on errors of established
+connections, reported by the node of the end that saw the error, so keep the `client`
+filter when counting connect attempts.
+
+`reset` and some `timed-out` rows come from established connections the kernel closed with
+an error, not from connect attempts. For "could not connect", filter `reason!="reset"`.
+Failed connects per source and destination over 15 minutes:
+
+```promql
+sum by (k8s_cluster, k8s_src_namespace, k8s_src_owner_name, k8s_dst_namespace, k8s_dst_owner_name, reason) (
+  increase(obi_stat_tcp_failed_connections{network_tcp_handshake_role="client", reason!="reset"}[15m])
+)
+```
