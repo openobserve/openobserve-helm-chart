@@ -74,3 +74,53 @@ tests:
       - equal:
           path: spec.template.spec.terminationGracePeriodSeconds
           value: 600
+
+  - it: renders no ingester preStop drain hook by default
+    template: templates/ingester-statefulset.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].lifecycle
+
+  - it: renders the ingester preStop drain hook with autoscaling
+    template: templates/ingester-statefulset.yaml
+    set:
+      autoscaling.ingester.enabled: true
+    asserts:
+      - exists:
+          path: spec.template.spec.containers[0].lifecycle.preStop.exec.command
+
+  - it: renders the drain hook and 1200s grace period without autoscaling when drainOnShutdown is enabled
+    template: templates/ingester-statefulset.yaml
+    set:
+      ingester.drainOnShutdown.enabled: true
+    asserts:
+      - exists:
+          path: spec.template.spec.containers[0].lifecycle.preStop.exec.command
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 1200
+      - equal:
+          path: spec.replicas
+          value: 1
+      - matchRegex:
+          path: spec.template.spec.containers[0].lifecycle.preStop.exec.command[2]
+          pattern: node/drain_status
+
+  - it: keeps an explicit grace period with drainOnShutdown
+    template: templates/ingester-statefulset.yaml
+    set:
+      ingester.drainOnShutdown.enabled: true
+      ingester.terminationGracePeriodSeconds: 900
+    asserts:
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 900
+
+  - it: still renders the drain hook when drainOnShutdown is removed from values
+    template: templates/ingester-statefulset.yaml
+    set:
+      ingester.drainOnShutdown: null
+      autoscaling.ingester.enabled: true
+    asserts:
+      - exists:
+          path: spec.template.spec.containers[0].lifecycle.preStop.exec.command
