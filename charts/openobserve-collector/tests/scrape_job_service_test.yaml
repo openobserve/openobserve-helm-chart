@@ -1,0 +1,44 @@
+suite: scrape job service.name on kube-state-metrics and cadvisor series
+templates:
+  - templates/gateway.yaml
+tests:
+  - it: removes the scrape job's service.name in the gateway metrics pipeline, after k8sattributes
+    asserts:
+      - equal:
+          path: spec.config.service.pipelines.metrics.processors
+          value:
+            - memory_limiter
+            - resourcedetection
+            - attributes
+            - k8sattributes
+            - transform/drop_scrape_job_service
+            - batch
+  - it: matches only prometheus-receiver resources from the kube-state-metrics and kubelet jobs
+    asserts:
+      - equal:
+          path: spec.config.processors["transform/drop_scrape_job_service"]
+          value:
+            error_mode: ignore
+            metric_statements:
+              - context: resource
+                conditions:
+                  - resource.attributes["url.scheme"] != nil and (resource.attributes["service.name"] == "kube-state-metrics" or resource.attributes["service.name"] == "kubelet")
+                statements:
+                  - delete_key(resource.attributes, "service.name")
+                  - delete_key(resource.attributes, "service.instance.id")
+  - it: leaves the other pipelines alone
+    asserts:
+      - notContains:
+          path: spec.config.service.pipelines.traces.processors
+          content: transform/drop_scrape_job_service
+      - notContains:
+          path: spec.config.service.pipelines.logs.processors
+          content: transform/drop_scrape_job_service
+      - notContains:
+          path: spec.config.service.pipelines["metrics/k8s_cluster"].processors
+          content: transform/drop_scrape_job_service
+  - it: still scrapes kube-state-metrics and cadvisor with the prometheus receiver
+    asserts:
+      - contains:
+          path: spec.config.service.pipelines.metrics.receivers
+          content: prometheus
