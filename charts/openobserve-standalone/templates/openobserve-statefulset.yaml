@@ -25,7 +25,7 @@ spec:
         {{- end }}
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
         {{- include "openobserve.secretChecksumAnnotation" . | nindent 8 }}
-        {{- with .Values.auth.O2_AI_INTERNAL_SECRET }}
+        {{- with include "openobserve.aiInternalSecret" . }}
         checksum/o2-ai-internal-secret: {{ printf "%s-%s" $.Release.Name . | sha256sum }}
         {{- end }}
         {{- if and .Values.enterprise.enabled .Values.enterprise.parameters.ZO_MASTER_ENCRYPTION_KEY }}
