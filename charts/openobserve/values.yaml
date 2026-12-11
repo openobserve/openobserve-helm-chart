@@ -184,6 +184,16 @@ reportserver:
     - name: XDG_CACHE_HOME
       value: /tmp/.chromium
 
+# ZO_REPORT_SERVER_SECRET from a Secret you manage instead of the one the chart creates.
+# Without it the chart generates the value and reads it back with `lookup` on later upgrades.
+# `helm template`, and tools that render with it such as Argo CD, have no
+# `lookup`, so every render gets a new random value, and its checksum annotation restarts the
+# pods that read it on every sync. Name a Secret in the release namespace with the key
+# ZO_REPORT_SERVER_SECRET here: the chart then creates no Secret of its own and sets no
+# checksum for it, so restart the pods yourself when you rotate the value.
+reportServerSecret:
+  existingSecret: ""
+
 # Enable the following to use an external secret instead of placing credentials under the auth section in this values.yaml file
 externalSecret:
   enabled: false
@@ -248,7 +258,7 @@ auth:
   ZO_RUM_CLIENT_TOKEN: ""
   ZO_REPORT_USER_EMAIL: "" # Check details at https://github.com/openobserve/o2_report_server
   ZO_REPORT_USER_PASSWORD: ""
-  ZO_REPORT_SERVER_SECRET: "" # Shared by OpenObserve and the report server; empty means the chart generates one and keeps it across upgrades
+  ZO_REPORT_SERVER_SECRET: "" # Shared by OpenObserve and the report server; empty means the chart generates one and keeps it across upgrades (see reportServerSecret.existingSecret)
   ZO_SMTP_USER_NAME: "" # your SMTP username
   ZO_SMTP_PASSWORD: "" # your SMTP password
   O2_AI_API_KEY: "" # AI API key for o2ai

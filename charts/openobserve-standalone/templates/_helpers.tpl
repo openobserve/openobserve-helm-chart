@@ -70,10 +70,14 @@ Create the name of the service account to use
 {{- end }}
 
 {{/*
-Name of the dedicated Secret that holds ZO_REPORT_SERVER_SECRET.
+Name of the Secret that holds ZO_REPORT_SERVER_SECRET: reportServerSecret.existingSecret when set, else the chart's own.
 */}}
 {{- define "openobserve.reportServerSecretName" -}}
+{{- if (.Values.reportServerSecret).existingSecret -}}
+{{- .Values.reportServerSecret.existingSecret -}}
+{{- else -}}
 {{- printf "%s-report-server" (include "openobserve.fullname" . | trunc 49 | trimSuffix "-") }}
+{{- end -}}
 {{- end }}
 
 {{/*
