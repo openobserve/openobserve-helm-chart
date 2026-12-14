@@ -916,6 +916,9 @@ gateway:
       # filter:
       #   node_from_env_var: K8S_NODE_NAME
       extract:
+        # service.version, when the SDK did not send one: resource.opentelemetry.io/service.version
+        # annotation, then the app.kubernetes.io/version label, then the container image tag@digest.
+        otel_annotations: true
         labels:
           - tag_name: service.name
             key: app.kubernetes.io/name
@@ -925,9 +928,6 @@ gateway:
             from: pod
           - tag_name: k8s.app.instance
             key: app.kubernetes.io/instance
-            from: pod
-          - tag_name: service.version
-            key: app.kubernetes.io/version
             from: pod
           - tag_name: k8s.app.component
             key: app.kubernetes.io/component
@@ -952,6 +952,8 @@ gateway:
           - k8s.statefulset.uid
           - container.image.tags
           - container.image.name
+          - container.image.repo_digests
+          - service.version
           - k8s.cluster.uid
       pod_association:
         - sources:
