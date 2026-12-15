@@ -313,6 +313,22 @@ set them. A LoadBalancer publishes the internal gRPC port (5081) as well as HTTP
 **The packaged chart no longer contains `examples/` or `basic_check.sh` (openobserve).** They
 were never installed; they remain in the Git repository.
 
+### openobserve 1.1.22 / openobserve-standalone 1.1.14 — `reportServerSecret.existingSecret`
+
+Both charts gain `reportServerSecret.existingSecret`, the name of a Secret in the release namespace
+holding `ZO_REPORT_SERVER_SECRET`. With it set, the chart creates no `<fullname>-report-server`
+Secret, the pods read the value from yours, and they carry no `checksum/report-server-secret`
+annotation, so rotating the value needs a restart you do yourself. Use it when you render with
+`helm template` or Argo CD: without `lookup` the chart generates a new value on every render, and
+its checksum restarts the pods that read it on every sync. Empty, the default, changes nothing. The
+version bump restarts the OpenObserve pods once, as any chart version bump does.
+
+If you move an existing installation to it, copy the current value into your Secret first, or the
+report server and OpenObserve pick up the new one together on their next restart.
+
+Do not name the chart's own `<fullname>-report-server` Secret: the chart stops rendering it, so
+Helm deletes it on that upgrade and the pods that read it fail to start.
+
 ## Application upgrades
 
 For OpenObserve application upgrades (the `appVersion` / image tag), always consult the
