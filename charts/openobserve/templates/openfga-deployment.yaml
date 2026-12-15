@@ -1,4 +1,4 @@
-{{- if and .Values.enterprise.enabled .Values.enterprise.openfga.enabled }}
+{{- if include "openobserve.openfgaDeployed" . }}
 {{- include "openobserve.openfgaValidateTimeouts" . }}
 {{- $fga := .Values.enterprise.openfga }}
 apiVersion: apps/v1

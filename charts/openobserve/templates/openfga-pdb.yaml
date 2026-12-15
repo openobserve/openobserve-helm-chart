@@ -1,4 +1,4 @@
-{{- if and .Values.enterprise.enabled .Values.enterprise.openfga.enabled (gt (int .Values.enterprise.openfga.replicas) 1) }}
+{{- if and (include "openobserve.openfgaDeployed" .) (gt (int .Values.enterprise.openfga.replicas) 1) }}
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:

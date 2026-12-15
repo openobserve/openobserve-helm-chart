@@ -219,6 +219,20 @@ OpenFGA refuses to start when the list deadline exceeds the request timeout + 3 
 {{- end }}
 
 {{/*
+"true" when the chart deploys OpenFGA: RBAC is on and enterprise.openfga.externalUrl names no other server.
+*/}}
+{{- define "openobserve.openfgaDeployed" -}}
+{{- if and .Values.enterprise.enabled .Values.enterprise.openfga.enabled (not .Values.enterprise.openfga.externalUrl) }}true{{ end -}}
+{{- end }}
+
+{{/*
+"true" when the chart deploys Dex: SSO is on and enterprise.dex.external is not set.
+*/}}
+{{- define "openobserve.dexDeployed" -}}
+{{- if and .Values.enterprise.enabled .Values.enterprise.dex.enabled (not .Values.enterprise.dex.external) }}true{{ end -}}
+{{- end }}
+
+{{/*
 Pod annotation that restarts a workload when anything in the chart Secret changes. It hashes the
 data of the rendered secret.yaml, so every key is covered, but not its labels, so a chart version
 bump alone doesn't restart pods. Empty with externalSecret, where pods don't read the chart Secret.
