@@ -111,8 +111,8 @@ auth:
   # MCP authentication for o2ai (optional)
   O2_MCP_USERNAME: "root@example.com" # MCP authentication username
   O2_MCP_PASSWORD: "Complexpass#123" # MCP authentication password
-  # Secret shared by OpenObserve and o2ai; empty means the chart generates one and keeps it across upgrades.
-  # Set it yourself with helm template or ArgoCD: see "Internal Secret Between OpenObserve and O2 AI" in the README.
+  # Secret shared by OpenObserve and o2ai; empty means helm upgrade generates one once the chart Secret exists, and keeps it.
+  # Set it yourself for a first install, helm template or ArgoCD: see "Internal Secret Between OpenObserve and O2 AI" in the README.
   O2_AI_INTERNAL_SECRET: ""
   ZO_REPORT_SERVER_SECRET: "" # Shared by OpenObserve and the report server; empty means the chart generates one and keeps it across upgrades (see reportServerSecret.existingSecret)
 

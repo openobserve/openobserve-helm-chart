@@ -275,8 +275,8 @@ auth:
   O2_AI_API_KEY: "" # AI API key for o2ai
   O2_MCP_USERNAME: "" # MCP authentication username for o2ai (optional)
   O2_MCP_PASSWORD: "" # MCP authentication password for o2ai (optional)
-  # Secret shared by OpenObserve and o2ai; empty means the chart generates one and keeps it across upgrades.
-  # Set it yourself with helm template, ArgoCD or externalSecret: see "Internal Secret Between OpenObserve and O2 AI" in the README.
+  # Secret shared by OpenObserve and o2ai; empty means helm upgrade generates one once the chart Secret exists, and keeps it.
+  # Set it yourself for a first install, helm template or ArgoCD, or use externalSecret: see "Internal Secret Between OpenObserve and O2 AI" in the README.
   O2_AI_INTERNAL_SECRET: ""
 
 config:

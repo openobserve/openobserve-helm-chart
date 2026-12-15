@@ -349,13 +349,14 @@ now required: without it, newer O2 AI and OpenObserve Enterprise images start, l
 and identity-bound AI actions. With O2 AI off, nothing changes.
 
 - **Value set:** nothing changes.
-- **Value empty:** the chart generates a random value on the upgrade, stores it in the chart Secret under
-  `O2_AI_INTERNAL_SECRET` and keeps it on later upgrades. O2 AI and every OpenObserve pod restart once. With
-  `helm template` or ArgoCD the chart cannot read the existing Secret, so the value would change on every render:
-  set it explicitly (`openssl rand -hex 32`).
+- **Value empty:** `helm upgrade` generates a random value, stores it in the chart Secret under
+  `O2_AI_INTERNAL_SECRET` and keeps it on later upgrades. O2 AI and every OpenObserve pod restart once. The chart
+  generates it only when its Secret is already in the cluster, so a first `helm install` gets none until the next
+  `helm upgrade`, and `helm template` or ArgoCD never get one (a value generated there would change on every
+  render and restart the pods on each sync). In those cases set it explicitly (`openssl rand -hex 32`).
 - **`externalSecret.enabled: true` (openobserve):** add an `O2_AI_INTERNAL_SECRET` key to your Secret before
   upgrading. Without the key O2 AI still starts, but refuses AI approvals and identity-bound AI actions until it exists.
-- **OpenObserve image older than v0.40.34:** it does not send the secret, so incident root-cause analysis
+- **OpenObserve image older than v1.1.0:** it does not send the secret, so incident root-cause analysis
   (`sre-rca`) gets 401 from O2 AI. Upgrade the image together with the chart.
 
 ## Application upgrades

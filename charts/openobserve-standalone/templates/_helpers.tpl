@@ -94,15 +94,19 @@ Effective ZO_REPORT_SERVER_SECRET: the user's value, else the one in the existin
 {{- end }}
 
 {{/*
-Effective O2_AI_INTERNAL_SECRET: the user's value; else, with O2 AI on, the one in the existing chart Secret,
-else a new random one. Without it, O2 AI and Enterprise images refuse AI approvals and identity-bound AI actions.
+Effective O2_AI_INTERNAL_SECRET: the user's value; else, with O2 AI on, the one in the chart Secret already in
+the cluster, or a new random one when that Secret has none. Without it, O2 AI and Enterprise images refuse AI
+approvals and identity-bound AI actions.
+Nothing is generated while the chart Secret is not in the cluster: a first install looks the same here as a
+render without a cluster (helm template, Argo CD), where a new value on every render would change every
+checksum that carries it and restart the pods on each sync.
 */}}
 {{- define "openobserve.aiInternalSecret" -}}
 {{- if and (not .Values.auth.O2_AI_INTERNAL_SECRET) .Values.enterprise.enabled .Values.enterprise.o2ai.enabled -}}
-{{- $existing := lookup "v1" "Secret" .Release.Namespace (include "openobserve.fullname" .) | default dict -}}
-{{- $stored := dig "data" "O2_AI_INTERNAL_SECRET" "" $existing | b64dec -}}
+{{- with lookup "v1" "Secret" .Release.Namespace (include "openobserve.fullname" .) -}}
 {{- /* Cached in .Values so every include in one render (Secret and all checksums) sees the same value. */ -}}
-{{- $_ := set .Values.auth "O2_AI_INTERNAL_SECRET" ($stored | default (randAlphaNum 48)) -}}
+{{- $_ := set $.Values.auth "O2_AI_INTERNAL_SECRET" (dig "data" "O2_AI_INTERNAL_SECRET" "" . | b64dec | default (randAlphaNum 48)) -}}
+{{- end -}}
 {{- end -}}
 {{- .Values.auth.O2_AI_INTERNAL_SECRET -}}
 {{- end }}
