@@ -346,7 +346,7 @@ set it to the same user as `auth.ZO_REPORT_USER_EMAIL`.
 
 With `enterprise.o2ai.enabled: true`, the secret shared by OpenObserve and O2 AI (`auth.O2_AI_INTERNAL_SECRET`) is
 now required: without it, newer O2 AI and OpenObserve Enterprise images start, log an error and refuse AI approvals
-and identity-bound AI actions. With O2 AI off, nothing changes.
+and identity-bound AI actions. With O2 AI off, this change has no effect.
 
 - **Value set:** nothing changes, except that O2 AI in openobserve-standalone restarts once (its secret variable
   becomes optional).
