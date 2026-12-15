@@ -293,7 +293,8 @@ data:
   O2_DEX_LDAP_GROUP_ATTRIBUTE: "{{ .Values.enterprise.dex.parameters.O2_DEX_LDAP_GROUP_ATTRIBUTE }}"
   O2_DEX_LDAP_ROLE_ATTRIBUTE: "{{ .Values.enterprise.dex.parameters.O2_DEX_LDAP_ROLE_ATTRIBUTE }}"
   {{- with .Values.enterprise.dex.connectorPolicy }}
-  O2_DEX_CONNECTOR_POLICY: {{ toJson . | quote }}
+  {{- /* A string is taken as the JSON itself, as in an O2_DEX_CONNECTOR_POLICY extraEnv entry. */}}
+  O2_DEX_CONNECTOR_POLICY: {{ (kindIs "string" .) | ternary . (toJson .) | quote }}
   {{- end }}
   O2_OPENFGA_PAGE_SIZE: "{{ .Values.enterprise.openfga.parameters.O2_OPENFGA_PAGE_SIZE }}"
   O2_OPENFGA_LIST_ONLY_PERMITTED: "{{ .Values.enterprise.openfga.parameters.O2_OPENFGA_LIST_ONLY_PERMITTED }}"
@@ -315,12 +316,9 @@ data:
   O2_SUPER_CLUSTER_ENABLED: "{{ .Values.enterprise.parameters.O2_SUPER_CLUSTER_ENABLED }}"
   O2_SUPER_CLUSTER_PUBLIC_ADDR: "{{ .Values.enterprise.parameters.O2_SUPER_CLUSTER_PUBLIC_ADDR }}"
   O2_SUPER_CLUSTER_PUBLIC_PORT: "{{ .Values.enterprise.parameters.O2_SUPER_CLUSTER_PUBLIC_PORT }}"
-  {{- /* Left out when empty or absent (--reuse-values from an older release): an empty numeric env stops OpenObserve. */}}
-  {{- range $key := list "O2_SUPER_CLUSTER_REGION" "O2_SUPER_CLUSTER_CACHE_INTERVAL" "O2_SUPER_CLUSTER_HEARTBEAT_NODE_NUM" "O2_ENRICHMENT_TABLE_GET_REGION" }}
-  {{- $value := index $.Values.enterprise.parameters $key }}
-  {{- if and (not (kindIs "invalid" $value)) (ne (toString $value) "") }}
-  {{ $key }}: {{ toString $value | quote }}
-  {{- end }}
+  {{- /* Left out when empty or absent (--reuse-values from an older release), so OpenObserve keeps its default region. */}}
+  {{- with .Values.enterprise.parameters.O2_SUPER_CLUSTER_REGION }}
+  O2_SUPER_CLUSTER_REGION: {{ . | quote }}
   {{- end }}
   {{- if .Values.externalSecret.enabled }}
   O2_SUPER_CLUSTER_GRPC_TOKEN: "{{ .Values.enterprise.parameters.O2_SUPER_CLUSTER_GRPC_TOKEN }}"

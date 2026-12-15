@@ -245,7 +245,7 @@ externalSecret:
 #   # For the tokens, also leave the chart values (config.*, enterprise.parameters.*) empty so the ConfigMap
 #   # holds nothing secret. That doesn't apply to O2_DEX_CLIENT_SECRET while the chart deploys Dex: Dex needs
 #   # staticClients[0].secret. With enterprise.dex.external, leave that secret empty; the ConfigMap then holds none.
-#   O2_DEX_CLIENT_SECRET: "" # Must match enterprise.dex.config.staticClients[0].secret
+#   O2_DEX_CLIENT_SECRET: "" # Must match the client secret Dex has: staticClients[0].secret, or the one registered with an external Dex
 #   ZO_INTERNAL_GRPC_TOKEN: ""
 #   ZO_USAGE_REPORTING_CREDS: ""
 #   O2_SUPER_CLUSTER_GRPC_TOKEN: ""
@@ -259,9 +259,9 @@ auth:
   ZO_ROOT_USER_TOKEN: ""
   # Salt for credentials derived from user passwords, 16 to 48 bytes. Empty: a new install generates
   # one and stores it in the meta store. A value set here is never stored, so keep it set. Every
-  # cluster of a super cluster needs the same value. Set it before the first start: on a running
-  # install it takes precedence over the stored salt, and logins derived from that salt, such as
-  # presigned links, stop working.
+  # cluster of a super cluster needs the same value. Set it before the first start: on an existing
+  # install it replaces the salt in use, and logins derived from that salt, such as presigned
+  # links, stop working.
   ZO_EXT_AUTH_SALT: ""
 
   # do not need to set this if enabled minio is being used. settings will be picked from minio section. Also IRSA is preferred if on EKS. Set the Service account section with the correct IAM role ARN. Refer https://zinc.dev/docs/guide/ha_deployment/#amazon-eks-s3
@@ -1074,11 +1074,8 @@ enterprise:
     O2_SUPER_CLUSTER_PUBLIC_ADDR: ""
     O2_SUPER_CLUSTER_PUBLIC_PORT: ""
     O2_SUPER_CLUSTER_GRPC_TOKEN: ""
-    # Empty leaves each of the next four keys out, so OpenObserve uses its own default.
-    O2_SUPER_CLUSTER_REGION: "" # shown in the Region selector of federated search; default "default", so name each region
-    O2_SUPER_CLUSTER_CACHE_INTERVAL: "" # seconds between refreshes of the member list; default 0, which uses ZO_NODE_HEARTBEAT_TTL
-    O2_SUPER_CLUSTER_HEARTBEAT_NODE_NUM: "" # queriers per querier role group that keep this cluster registered; default 1
-    O2_ENRICHMENT_TABLE_GET_REGION: "" # region to load enrichment table data from; default empty, which uses all regions
+    # Shown in the Region selector of federated search. Empty leaves it out, so OpenObserve uses "default": name each region.
+    O2_SUPER_CLUSTER_REGION: ""
     O2_SEARCH_GROUP_CPU_LIMIT_ENABLED: "false"
     O2_SEARCH_GROUP_DYNAMIC_RESOURCE: "true"
     O2_SEARCH_GROUP_LONG_MAX_CPU: "50%"
@@ -1170,8 +1167,9 @@ enterprise:
     # config.staticClients[0], which must be a client registered with that Dex, and
     # parameters.O2_CALLBACK_URL, which must be this installation's /web/cb URL.
     external: false
-    # O2_DEX_CONNECTOR_POLICY as a list: one entry per Dex connector, rendered as JSON. When set, only
-    # the connectors listed can sign users in. OpenObserve v1.1.x and v1.2.x ignore it. Example:
+    # O2_DEX_CONNECTOR_POLICY as a list: one entry per Dex connector, rendered as JSON. A string is used
+    # as the JSON itself. When set, only the connectors listed can sign users in. OpenObserve v1.1.x and
+    # v1.2.x ignore it. Example:
     #   connectorPolicy:
     #     - id: ldap
     #       max_role: editor

@@ -2,51 +2,20 @@ suite: super cluster values, an OpenFGA or Dex that runs elsewhere, connector po
 set:
   enterprise.enabled: true
 tests:
-  # --- super cluster parameters ---
-  - it: leaves the empty super cluster parameters out, so OpenObserve uses its defaults
+  # --- super cluster region ---
+  - it: leaves an empty region out, so OpenObserve uses its default
     template: templates/configmap.yaml
     asserts:
       - notExists:
           path: data.O2_SUPER_CLUSTER_REGION
-      - notExists:
-          path: data.O2_SUPER_CLUSTER_CACHE_INTERVAL
-      - notExists:
-          path: data.O2_SUPER_CLUSTER_HEARTBEAT_NODE_NUM
-      - notExists:
-          path: data.O2_ENRICHMENT_TABLE_GET_REGION
-  - it: renders the super cluster parameters that are set
+  - it: renders the region that is set
     template: templates/configmap.yaml
     set:
       enterprise.parameters.O2_SUPER_CLUSTER_REGION: eu-west-1
-      enterprise.parameters.O2_SUPER_CLUSTER_CACHE_INTERVAL: "60"
-      enterprise.parameters.O2_SUPER_CLUSTER_HEARTBEAT_NODE_NUM: 2
-      enterprise.parameters.O2_ENRICHMENT_TABLE_GET_REGION: us-east-1
     asserts:
       - equal:
           path: data.O2_SUPER_CLUSTER_REGION
           value: eu-west-1
-      - equal:
-          path: data.O2_SUPER_CLUSTER_CACHE_INTERVAL
-          value: "60"
-      - equal:
-          path: data.O2_SUPER_CLUSTER_HEARTBEAT_NODE_NUM
-          value: "2"
-      - equal:
-          path: data.O2_ENRICHMENT_TABLE_GET_REGION
-          value: us-east-1
-
-  - it: keeps a numeric zero, which is not the default of every key
-    template: templates/configmap.yaml
-    set:
-      enterprise.parameters.O2_SUPER_CLUSTER_CACHE_INTERVAL: 0
-      enterprise.parameters.O2_SUPER_CLUSTER_HEARTBEAT_NODE_NUM: "0"
-    asserts:
-      - equal:
-          path: data.O2_SUPER_CLUSTER_CACHE_INTERVAL
-          value: "0"
-      - equal:
-          path: data.O2_SUPER_CLUSTER_HEARTBEAT_NODE_NUM
-          value: "0"
 
   # --- OpenFGA ---
   - it: deploys OpenFGA and points OpenObserve at it by default
@@ -218,6 +187,14 @@ tests:
     asserts:
       - notExists:
           path: data.O2_DEX_CONNECTOR_POLICY
+  - it: passes a connector policy given as a JSON string through unchanged
+    template: templates/configmap.yaml
+    set:
+      enterprise.dex.connectorPolicy: '[{"id":"ldap","max_role":"editor"}]'
+    asserts:
+      - equal:
+          path: data.O2_DEX_CONNECTOR_POLICY
+          value: '[{"id":"ldap","max_role":"editor"}]'
   - it: renders the connector policy as a JSON array
     template: templates/configmap.yaml
     set:
@@ -257,9 +234,6 @@ tests:
     set:
       enterprise.dex.enabled: true
       enterprise.parameters.O2_SUPER_CLUSTER_REGION: null
-      enterprise.parameters.O2_SUPER_CLUSTER_CACHE_INTERVAL: null
-      enterprise.parameters.O2_SUPER_CLUSTER_HEARTBEAT_NODE_NUM: null
-      enterprise.parameters.O2_ENRICHMENT_TABLE_GET_REGION: null
       enterprise.openfga.externalUrl: null
       enterprise.dex.external: null
       enterprise.dex.connectorPolicy: null
@@ -267,9 +241,6 @@ tests:
     asserts:
       - notExists:
           path: data.O2_SUPER_CLUSTER_REGION
-        template: templates/configmap.yaml
-      - notExists:
-          path: data.O2_SUPER_CLUSTER_HEARTBEAT_NODE_NUM
         template: templates/configmap.yaml
       - notExists:
           path: data.O2_DEX_CONNECTOR_POLICY
