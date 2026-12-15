@@ -152,7 +152,7 @@ When using an AI Gateway, you don't need to specify `O2_AI_PROVIDER` as the gate
 
 OpenObserve and O2 AI share one secret: O2 AI gets it as `O2_INTERNAL_API_SECRET` and every OpenObserve component as `O2_AI_INTERNAL_SECRET`. It authenticates OpenObserve's calls to O2 AI, such as incident root-cause analysis (`sre-rca`), and signs AI chat approvals. With `enterprise.o2ai.enabled: true` it is required: without it, newer O2 AI and OpenObserve Enterprise images start, log an error and refuse AI approvals and identity-bound AI actions.
 
-If `auth.O2_AI_INTERNAL_SECRET` is empty, `helm upgrade` generates a random value, stores it in the chart's Secret and keeps it on later upgrades. The chart generates it only when its Secret is already in the cluster, so a first `helm install` gets none until the next `helm upgrade`. To choose the value yourself:
+If `auth.O2_AI_INTERNAL_SECRET` is empty, `helm upgrade` generates a random value, stores it in the chart's Secret and keeps it on later upgrades. The chart generates it only when its Secret is already in the cluster, so a first `helm install` gets none until the next `helm upgrade`, and Helm prints a warning until a value exists. To choose the value yourself:
 
 ```yaml
 auth:
@@ -160,6 +160,8 @@ auth:
 ```
 
 With `helm template` or ArgoCD the chart cannot read the cluster, so it never generates the value (one generated there would change on every render and restart the pods on each sync): set `auth.O2_AI_INTERNAL_SECRET` explicitly.
+
+If `enterprise.o2ai.extraEnv` sets `O2_INTERNAL_API_SECRET`, the chart generates nothing: give OpenObserve the same value as `O2_AI_INTERNAL_SECRET` in the top-level `extraEnv`.
 
 OpenObserve sends the secret on `sre-rca` calls from v1.1.0; with an older image those calls get 401 from O2 AI.
 
