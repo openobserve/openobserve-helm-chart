@@ -357,8 +357,8 @@ and identity-bound AI actions. With O2 AI off, this change has no effect.
   render and restart the pods on each sync). In those cases set it explicitly (`openssl rand -hex 32`); until a
   value exists, `helm install` and `helm upgrade` print a warning. With `helm template` or ArgoCD only O2 AI
   restarts once, because it now always gets the (optional) secret variable.
-- **`enterprise.o2ai.extraEnv` sets `O2_INTERNAL_API_SECRET`:** the chart generates nothing. Give OpenObserve the
-  same value as `O2_AI_INTERNAL_SECRET` in the top-level `extraEnv`.
+- **`enterprise.o2ai.extraEnv` sets `O2_INTERNAL_API_SECRET`:** the chart generates no new value (it keeps one it
+  already stored). Give OpenObserve the same value as `O2_AI_INTERNAL_SECRET` in the top-level `extraEnv`.
 - **`externalSecret.enabled: true` (openobserve):** add an `O2_AI_INTERNAL_SECRET` key to your Secret before
   upgrading. Without the key O2 AI still starts, but refuses AI approvals and identity-bound AI actions until it exists.
 - **OpenObserve image older than v1.1.0:** it does not send the secret, so incident root-cause analysis

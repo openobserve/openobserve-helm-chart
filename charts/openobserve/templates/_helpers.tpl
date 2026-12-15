@@ -164,14 +164,17 @@ chart Secret already in the cluster, or a new random one when that Secret has no
 Enterprise images refuse AI approvals and identity-bound AI actions.
 Nothing is generated while the chart Secret is not in the cluster: a first install looks the same here as a
 render without a cluster (helm template, Argo CD), where a new value on every render would change every
-checksum that carries it and restart the pods on each sync. Nothing is generated either when
-enterprise.o2ai.extraEnv sets O2_INTERNAL_API_SECRET, because O2 AI would not read it.
+checksum that carries it and restart the pods on each sync. No new value is generated either when
+enterprise.o2ai.extraEnv sets O2_INTERNAL_API_SECRET, because O2 AI would not read it; a stored one is kept.
 */}}
 {{- define "openobserve.aiInternalSecret" -}}
-{{- if and (not .Values.auth.O2_AI_INTERNAL_SECRET) .Values.enterprise.enabled .Values.enterprise.o2ai.enabled (not .Values.externalSecret.enabled) (not (include "openobserve.o2aiExtraEnvSetsSecret" .)) -}}
+{{- if and (not .Values.auth.O2_AI_INTERNAL_SECRET) .Values.enterprise.enabled .Values.enterprise.o2ai.enabled (not .Values.externalSecret.enabled) -}}
 {{- with lookup "v1" "Secret" .Release.Namespace (include "openobserve.fullname" .) -}}
+{{- $stored := dig "data" "O2_AI_INTERNAL_SECRET" "" . | b64dec -}}
+{{- if or $stored (not (include "openobserve.o2aiExtraEnvSetsSecret" $)) -}}
 {{- /* Cached in .Values so every include in one render (Secret and all checksums) sees the same value. */ -}}
-{{- $_ := set $.Values.auth "O2_AI_INTERNAL_SECRET" (dig "data" "O2_AI_INTERNAL_SECRET" "" . | b64dec | default (randAlphaNum 48)) -}}
+{{- $_ := set $.Values.auth "O2_AI_INTERNAL_SECRET" ($stored | default (randAlphaNum 48)) -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- .Values.auth.O2_AI_INTERNAL_SECRET -}}

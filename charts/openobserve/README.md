@@ -161,7 +161,7 @@ auth:
 
 With `helm template` or ArgoCD the chart cannot read the cluster, so it never generates the value (one generated there would change on every render and restart the pods on each sync): set `auth.O2_AI_INTERNAL_SECRET` explicitly.
 
-If `enterprise.o2ai.extraEnv` sets `O2_INTERNAL_API_SECRET`, the chart generates nothing: give OpenObserve the same value as `O2_AI_INTERNAL_SECRET` in the top-level `extraEnv`.
+If `enterprise.o2ai.extraEnv` sets `O2_INTERNAL_API_SECRET`, the chart generates no new value (it keeps one it already stored): give OpenObserve the same value as `O2_AI_INTERNAL_SECRET` in the top-level `extraEnv`.
 
 OpenObserve sends the secret on `sre-rca` calls from v1.1.0; with an older image those calls get 401 from O2 AI.
 
