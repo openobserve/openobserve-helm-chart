@@ -90,7 +90,10 @@ labelled with the source and destination owner (Deployment, StatefulSet, Node, .
 namespace and node. Use it to map which workloads talk to each other. It works with or without
 trace selectors, and runs the eBPF pods on the host network. The collector's own metrics
 then listen on `127.0.0.1:8888` of each node, so that port must be free there, and the
-operator's `<fullname>-ebpf-collector-monitoring` Service can't be scraped:
+operator's `<fullname>-ebpf-collector-monitoring` Service can't be scraped. It also sends
+`obi.stat.tcp.failed.connections`, failed TCP connection attempts between workloads with the
+reason, unless `ebpf.network.failedConnections` is false (see
+[docs/metrics.md](docs/metrics.md#14-ebpf-failed-connections)):
 
 ```yaml
 ebpf:
@@ -129,6 +132,41 @@ helm --namespace openobserve-collector \
   --set exporters."otlphttp/openobserve_k8s_events".endpoint=URL  \
   --set exporters."otlphttp/openobserve_k8s_events".headers.Authorization="Basic base64 encoded auth"
 ```
+
+### Keeping the Authorization header in a Secret
+
+The header above ends up in the `OpenTelemetryCollector` resources and in the Helm release. To keep it only in a Secret, put it in one, expose it to the collectors with `extraEnv` and reference it with `${env:...}`:
+
+```shell
+kubectl -n openobserve-collector create secret generic openobserve-collector-auth \
+  --from-literal=authorization="Basic base64 encoded auth"
+```
+
+```yaml
+exporters:
+  otlphttp/openobserve:
+    endpoint: URL
+    headers:
+      Authorization: ${env:OO_AUTH}
+  otlphttp/openobserve_k8s_events:
+    endpoint: URL
+    headers:
+      Authorization: ${env:OO_AUTH}
+      stream-name: k8s_events
+agent:
+  extraEnv: &ooAuth
+    - name: OO_AUTH
+      valueFrom:
+        secretKeyRef:
+          name: openobserve-collector-auth
+          key: authorization
+gateway:
+  extraEnv: *ooAuth
+ebpf:
+  extraEnv: *ooAuth  # only needed with ebpf.enabled and gateway.enabled=false
+```
+
+After rotating the Secret, restart the collector pods to pick up the new value.
 
 To upgrade
 

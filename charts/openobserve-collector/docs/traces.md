@@ -42,6 +42,8 @@ Enable per pod or namespace by adding the appropriate annotation:
 
 > **Python logs** auto-instrumentation is disabled by default (`autoinstrumentation.pythonLogsEnabled: false`).
 
+> **Java logs** are not sent over OTLP by default (`autoinstrumentation.javaLogsEnabled: false`), because the collector's agent DaemonSet already collects container stdout/stderr. Setting it to `true` sends them through the gateway as well, so each line the app also writes to stdout is stored twice. Before chart 0.9.2 the Java agent's default (`otlp`) applied; if you relied on it, for example with your own gateway logs pipeline, set `javaLogsEnabled: true` when upgrading.
+
 ### What auto-instrumentation captures
 
 Depending on the language and framework, auto-instrumentation typically produces spans for:
@@ -130,8 +132,12 @@ The gateway's `k8sattributes` processor enriches every span it receives with Kub
 | `k8s.cluster.uid` | Cluster UID |
 | `container.image.name` | Container image name |
 | `container.image.tags` | Container image tags (when the span carries `k8s.container.name` or `container.id`) |
+| `container.image.repo_digests` | Image digest reported by the container runtime, such as `registry/app@sha256:...` (same condition as `container.image.tags`) |
 | `service.name` | From `app.kubernetes.io/name` label |
-| `service.version` | From `app.kubernetes.io/version` label |
+| `service.version` | First of: the `resource.opentelemetry.io/service.version` pod annotation, the `app.kubernetes.io/version` label, the tag and digest of the container image as written in the pod spec (`1.4.2@sha256:...`, `1.4.2` or `sha256:...`) |
+| any `<key>` | From a `resource.opentelemetry.io/<key>` pod annotation |
+
+The processor never replaces an attribute the span already carries, so a `service.version` set by the application's SDK wins. Operator-injected SDKs set it from the `resource.opentelemetry.io/service.version` annotation, otherwise from the image, and skip the `app.kubernetes.io/version` label; set the annotation to give such an app a version other than its image tag. The image-derived attributes need `k8s.container.name` or `container.id` on the span unless the pod has a single container (init containers count), so sidecars never lend the application their image.
 
 ---
 
