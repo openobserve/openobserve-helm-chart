@@ -266,6 +266,18 @@ until you set the mode. Existing domains keep being served meanwhile, and none c
 verified. Once the mode is on, every domain is checked for its TXT record; a domain whose record was
 removed has 72 hours to get it again, so tell the owners first.
 
+### openobserve-collector 0.11.0 — gateway fills `service.version` from the container image
+
+The gateway's `k8sattributes` now fills `service.version` in the OpenTelemetry order: the
+`resource.opentelemetry.io/service.version` pod annotation, then the `app.kubernetes.io/version`
+label, then the image tag and digest from the pod spec. Before, it used only the label. Traces, OTLP
+logs and OTLP metrics that pass through the gateway from a pod without the label now carry the image
+tag, such as `1.4.2`, `latest` or `1.4.2@sha256:...`; a `service.version` the SDK already set is kept.
+The gateway also adds `container.image.repo_digests`, and turns every `resource.opentelemetry.io/<key>`
+pod annotation into the `<key>` resource attribute, so such an annotation now overrides the
+`app.kubernetes.io/name` label for `service.name`. No values change is needed. If you override
+`gateway.processors.k8sattributes.extract`, copy the new keys into your copy.
+
 ## Application upgrades
 
 For OpenObserve application upgrades (the `appVersion` / image tag), always consult the
