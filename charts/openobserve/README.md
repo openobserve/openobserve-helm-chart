@@ -148,33 +148,26 @@ When using an AI Gateway, you don't need to specify `O2_AI_PROVIDER` as the gate
 
 **Deploy Envoy Gateway and AI Gateway**: For instructions on deploying Envoy Gateway with AI routing capabilities, rate limiting, and metrics blocking, see: [https://github.com/openobserve/o2-envoy-gateway](https://github.com/openobserve/o2-envoy-gateway)
 
-#### Internal Secret Between OpenObserve and O2 AI (optional)
+#### Internal Secret Between OpenObserve and O2 AI
 
-Set `auth.O2_AI_INTERNAL_SECRET` to make O2 AI accept incident root-cause-analysis (`sre-rca`) requests only from callers that present a shared secret:
+OpenObserve and O2 AI share one secret: O2 AI gets it as `O2_INTERNAL_API_SECRET` and every OpenObserve component as `O2_AI_INTERNAL_SECRET`. It authenticates OpenObserve's calls to O2 AI, such as incident root-cause analysis (`sre-rca`), and signs AI chat approvals. With `enterprise.o2ai.enabled: true` it is required: without it, newer O2 AI and OpenObserve Enterprise images start, log an error and refuse AI approvals and identity-bound AI actions.
+
+If `auth.O2_AI_INTERNAL_SECRET` is empty, `helm upgrade` generates a random value, stores it in the chart's Secret and keeps it on later upgrades. The chart generates it only when its Secret is already in the cluster, so a first `helm install` gets none until the next `helm upgrade`, and Helm prints a warning until a value exists. To choose the value yourself:
 
 ```yaml
 auth:
   O2_AI_INTERNAL_SECRET: "<random value, e.g. from: openssl rand -hex 32>"
 ```
 
-When set, the value is stored in the chart's Secret and the same value is given to both sides:
+With `helm template` or ArgoCD the chart cannot read the cluster, so it never generates the value (one generated there would change on every render and restart the pods on each sync): set `auth.O2_AI_INTERNAL_SECRET` explicitly.
 
-- the O2 AI container as `O2_INTERNAL_API_SECRET`: it rejects `sre-rca` requests with 401 unless the `x-o2-internal-secret` header matches
-- every OpenObserve component as `O2_AI_INTERNAL_SECRET`: it sends that header on `sre-rca` calls
+If `enterprise.o2ai.extraEnv` sets `O2_INTERNAL_API_SECRET`, the chart generates no new value (it keeps one it already stored): give OpenObserve the same value as `O2_AI_INTERNAL_SECRET` in the top-level `extraEnv`.
 
-This is opt-in and empty by default, in which case nothing is set on either side. Only enable it with an OpenObserve image that sends the `x-o2-internal-secret` header; an older image would get 401 from the agent and incident RCA would stop working. Once it is set, you can also make O2 AI refuse to start without the secret:
+OpenObserve sends the secret on `sre-rca` calls from v1.1.0; with an older image those calls get 401 from O2 AI.
 
-```yaml
-enterprise:
-  o2ai:
-    extraEnv:
-      - name: O2_REQUIRE_INTERNAL_SECRET
-        value: "true"
-```
+Setting or changing the value restarts O2 AI and the OpenObserve pods together, because each pod template carries a checksum of it, so both sides switch at the same time. With `externalSecret.enabled: true` the chart cannot see the value, so after adding or rotating the key run `kubectl rollout restart` on O2 AI and every OpenObserve workload, otherwise pods that started earlier keep the old value and their calls get 401.
 
-Setting or changing the value through `auth.O2_AI_INTERNAL_SECRET` restarts O2 AI and the OpenObserve pods together, because each pod template carries a checksum of it, so both sides switch at the same time. With `externalSecret.enabled: true` the chart cannot see the value, so after adding or rotating the key run `kubectl rollout restart` on O2 AI and every OpenObserve workload, otherwise pods that started earlier keep the old value and `sre-rca` calls get 401.
-
-With `externalSecret.enabled: true`, add an `O2_AI_INTERNAL_SECRET` key to your external secret instead; both sides pick it up from there, and nothing is set while the key is absent. `auth.O2_AI_INTERNAL_SECRET` is ignored in that mode.
+With `externalSecret.enabled: true`, add an `O2_AI_INTERNAL_SECRET` key to your external secret instead; both sides read it from there, the chart generates nothing, and while the key is missing O2 AI starts but refuses AI approvals and identity-bound AI actions. `auth.O2_AI_INTERNAL_SECRET` is ignored in that mode.
 
 #### Important Notes
 
