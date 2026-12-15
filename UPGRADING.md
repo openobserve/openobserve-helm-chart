@@ -198,6 +198,137 @@ Secret holds no `OPENFGA_*` values.
 calls `/healthz` on the component's web port and liveness/startup check that the port is open.
 Previously these probes pointed at the wrong port and crash-looped the pods.
 
+### openobserve 1.1.11 — example LDAP bind password replaced with a placeholder
+
+The default LDAP connector in `enterprise.dex.config.connectors` (pointing at the sample server
+`openldap:389`) no longer ships a usable `bindPW`: it is now `"<YOUR_LDAP_BIND_PASSWORD>"`. The
+sample OpenLDAP in `examples/openldap.yaml` uses the same placeholder for `LDAP_ADMIN_PASSWORD`.
+
+**Affected:** releases with Dex enabled that deployed the sample OpenLDAP and rely on the chart's
+default `connectors` list. After `helm upgrade`, Dex gets the placeholder as `bindPW` while your
+OpenLDAP keeps its old admin password, so Dex cannot bind and LDAP logins fail. The error shows in
+Dex (its login page and logs), not in OpenObserve. Native root login keeps working.
+
+Before upgrading, set `enterprise.dex.config.connectors` in your values file with your own `bindPW`.
+Helm replaces lists as a whole, so copy the full `connectors` list from the chart's `values.yaml`,
+not just `bindPW`. If you already upgraded, add it and run `helm upgrade` again.
+
+**Not affected:** releases that already define their own `enterprise.dex.config.connectors`, and
+releases with Dex disabled.
+
+### openobserve 1.1.12 — Gateway API metrics block needs Envoy Gateway v1.2+
+
+With `gateway.enabled`, `/metrics` and `/api/metrics` are now answered with 403 by an Envoy Gateway
+`HTTPRouteFilter`. They used to get a 500: the `EnvoyPatchPolicy` meant to answer them targeted the
+HTTPRoute, which Envoy Gateway does not support, so it never applied. That policy is no longer
+rendered. `HTTPRouteFilter` exists from **Envoy Gateway v1.2**; on an older version, `helm install`
+and `helm upgrade` with `gateway.enabled` fail with `no matches for kind "HTTPRouteFilter"`.
+
+### openobserve 1.1.13 / openobserve-standalone 1.1.9 — single-instance Postgres, NOTES, SMTP placeholders
+
+- **Bundled Postgres with `postgres.spec.instances: 1` (openobserve).** `ZO_META_POSTGRES_RO_DSN`
+  pointed at the `<fullname>-postgres-ro` Service, which routes only to replicas and has no
+  endpoints with one instance. OpenObserve then failed at start-up ("failed to get db schema
+  version ... pool timed out"). With fewer than 2 instances the read-only DSN now uses the primary
+  (`-rw`). Two or more instances are unchanged.
+- **Standalone NOTES.txt** printed `port-forward svc/openobserve-router`, a Service this chart does
+  not create. It now names the chart's own Service.
+- **SMTP placeholders (openobserve).** `auth.ZO_SMTP_USER_NAME` and `auth.ZO_SMTP_PASSWORD` default to
+  empty instead of made-up strings. If you rely on SMTP you already set both. Because the chart
+  Secret changes, pods restart once on upgrade.
+
+### openobserve 1.1.14 / openobserve-standalone 1.1.10 — `statusPageDomains` (off by default)
+
+Both charts gain a `statusPageDomains` block for built-in TLS on status page custom domains (see the
+chart READMEs). With `statusPageDomains.enabled: false`, the default, the chart adds no domain
+resources, ports or settings. The version bump changes the `helm.sh/chart` label. That label is part
+of the ConfigMap that feeds the `checksum/*config` pod annotations, so the OpenObserve pods restart
+once on upgrade, as they do on any chart version bump. `helm upgrade --reuse-values` from an earlier
+chart version works: the block is absent from the stored values and the
+feature stays off.
+
+Turning it on adds container ports, a `preStop` delay and a `ClusterIP` Service for the listener. The
+chart creates no load balancer: attach your own to that Service (see the chart READMEs). The chart
+holds no domain key and renders none: the app reads `ZO_STATUS_PAGE_DOMAIN_ENCRYPTION_KEY` or derives
+the key from the master key. Put the variable in the top-level `extraEnv` (see the chart READMEs), or
+reuse a master key you already have. With `externalSecret.enabled` (openobserve only) the chart ignores
+`enterprise.parameters.ZO_MASTER_ENCRYPTION_KEY`, so the master key must be `O2_MASTER_ENCRYPTION_KEY`
+in your own Secret, or you use the `extraEnv` variable. Do not set a new master key only for this
+feature: it turns on encryption at rest for the whole installation, an invalid value stops every pod
+at boot, and losing it makes stored secrets unreadable (see the "master encryption key reaches
+OpenObserve" entry above). With neither key set the feature reports `no_key` and the rest of
+OpenObserve keeps running.
+
+Proxy mode, the other way to run custom domains, needs no chart value: it is one variable set through
+the top-level `extraEnv` (see the "Proxy mode" section of the chart READMEs). If this installation already serves
+custom domains behind your proxy: after the upgrade to the minimum version, custom domains are off
+until you set the mode. Existing domains keep being served meanwhile, and none can be added or
+verified. Once the mode is on, every domain is checked for its TXT record; a domain whose record was
+removed has 72 hours to get it again, so tell the owners first.
+
+### openobserve-collector 0.11.0 — gateway fills `service.version` from the container image
+
+The gateway's `k8sattributes` now fills `service.version` in the OpenTelemetry order: the
+`resource.opentelemetry.io/service.version` pod annotation, then the `app.kubernetes.io/version`
+label, then the image tag and digest from the pod spec. Before, it used only the label. Traces, OTLP
+logs and OTLP metrics that pass through the gateway from a pod without the label now carry the image
+tag, such as `1.4.2`, `latest` or `1.4.2@sha256:...`; a `service.version` the SDK already set is kept.
+The gateway also adds `container.image.repo_digests`, and turns every `resource.opentelemetry.io/<key>`
+pod annotation into the `<key>` resource attribute, so such an annotation now overrides the
+`app.kubernetes.io/name` label for `service.name`. No values change is needed. If you override
+`gateway.processors.k8sattributes.extract`, copy the new keys into your copy.
+
+### openobserve 1.1.18 — OpenFGA pinned and sized
+
+With `enterprise.openfga.enabled: true`, OpenFGA now runs `openfga/openfga:v1.22.1` instead of `latest`, with
+2 replicas, a PodDisruptionBudget and `resources.openfga` defaulting to requests 500m / 256Mi and limits 2 / 1Gi.
+- The cluster must fit 2 × 500m CPU of requests for OpenFGA. A rollout briefly runs `replicas + 1` pods
+  (`maxSurge: 1`), so Postgres must accept (`replicas` + 1) × `datastore.maxOpenConns` (default 30) OpenFGA
+  connections, up from 2 × 30 during a rollout of the old single replica. Set `enterprise.openfga.replicas: 1` to
+  keep the old pod count.
+- `resources.openfga` is no longer empty by default, and Helm merges your value over the new default. A partial
+  override such as `resources.openfga: {limits: {cpu: 200m, memory: 200Mi}}` now also gets requests 500m / 256Mi,
+  so requests exceed limits and the upgrade is rejected. Set both `requests` and `limits`, or remove the one you
+  do not want with `null` (for example `requests: null`).
+- An explicit `resources.openfga: {}` no longer gives the old 100m-200m CPU: Helm merges it with the new defaults.
+- If your nodes already pulled a `latest` newer than v1.22.1, set `enterprise.openfga.image.tag` to that version
+  before upgrading, and add it to `listTestedTags` only after testing it.
+- Rendering fails when `requestTimeoutMs` or `listObjectsDeadlineMs` is below 3000, or when
+  `listObjectsDeadlineMs` is above `requestTimeoutMs + 3000`.
+
+### openobserve 1.1.19 / openobserve-standalone 1.1.13 — Dex gets only its client secret, `loadBalancerSourceRanges`
+
+**Dex gets only its client secret from the chart's Secret (openobserve).** Dex used to load the
+whole Secret through `envFrom`, including the root, S3, database and SMTP credentials. It now gets
+`O2_DEX_CLIENT_SECRET` only. If your Dex config references other variables from that Secret (a
+connector value like `$ZO_SMTP_PASSWORD`), pass them with `enterprise.dex.extraEnv`. With
+`externalSecret.enabled` nothing changes: Dex still loads your Secret. Dex's pod spec changes, so it
+restarts on upgrade (as all pods do on a chart version change).
+
+**`loadBalancerSourceRanges` for LoadBalancer Services.** `service.loadBalancerSourceRanges`
+(router, and the standalone Service) and `serviceIngester.loadBalancerSourceRanges` restrict which
+client CIDRs can reach a `LoadBalancer`. They are empty by default, so nothing changes unless you
+set them. A LoadBalancer publishes the internal gRPC port (5081) as well as HTTP.
+
+**The packaged chart no longer contains `examples/` or `basic_check.sh` (openobserve).** They
+were never installed; they remain in the Git repository.
+
+### openobserve 1.1.22 / openobserve-standalone 1.1.14 — `reportServerSecret.existingSecret`
+
+Both charts gain `reportServerSecret.existingSecret`, the name of a Secret in the release namespace
+holding `ZO_REPORT_SERVER_SECRET`. With it set, the chart creates no `<fullname>-report-server`
+Secret, the pods read the value from yours, and they carry no `checksum/report-server-secret`
+annotation, so rotating the value needs a restart you do yourself. Use it when you render with
+`helm template` or Argo CD: without `lookup` the chart generates a new value on every render, and
+its checksum restarts the pods that read it on every sync. Empty, the default, changes nothing. The
+version bump restarts the OpenObserve pods once, as any chart version bump does.
+
+If you move an existing installation to it, copy the current value into your Secret first, or the
+report server and OpenObserve pick up the new one together on their next restart.
+
+Do not name the chart's own `<fullname>-report-server` Secret: the chart stops rendering it, so
+Helm deletes it on that upgrade and the pods that read it fail to start.
+
 ## Application upgrades
 
 For OpenObserve application upgrades (the `appVersion` / image tag), always consult the
