@@ -128,10 +128,14 @@ Create the name of the service account to use
 {{- end }}
 
 {{/*
-Name of the dedicated Secret that holds ZO_REPORT_SERVER_SECRET.
+Name of the Secret that holds ZO_REPORT_SERVER_SECRET: reportServerSecret.existingSecret when set, else the chart's own.
 */}}
 {{- define "openobserve.reportServerSecretName" -}}
+{{- if (.Values.reportServerSecret).existingSecret -}}
+{{- .Values.reportServerSecret.existingSecret -}}
+{{- else -}}
 {{- printf "%s-report-server" (include "openobserve.fullname" . | trunc 49 | trimSuffix "-") }}
+{{- end -}}
 {{- end }}
 
 {{/*
@@ -181,6 +185,23 @@ postgres://openobserve:{{ .Values.postgres.spec.password }}@{{ include "openobse
 
 {{- define "openobserve.openfgaDatastoreSecretName" -}}
 {{- printf "%s-openfga-datastore" (include "openobserve.fullname" . | trunc 45 | trimSuffix "-") }}
+{{- end }}
+
+{{/*
+OpenFGA refuses to start when the list deadline exceeds the request timeout + 3 s, so fail at render instead.
+*/}}
+{{- define "openobserve.openfgaValidateTimeouts" -}}
+{{- $request := int .Values.enterprise.openfga.requestTimeoutMs -}}
+{{- $list := int .Values.enterprise.openfga.listObjectsDeadlineMs -}}
+{{- if lt $request 3000 -}}
+{{- fail (printf "enterprise.openfga.requestTimeoutMs must be at least 3000 (got %d); 0 is not allowed" $request) -}}
+{{- end -}}
+{{- if lt $list 3000 -}}
+{{- fail (printf "enterprise.openfga.listObjectsDeadlineMs must be at least 3000 (got %d)" $list) -}}
+{{- end -}}
+{{- if gt $list (add $request 3000) -}}
+{{- fail (printf "enterprise.openfga.listObjectsDeadlineMs (%d) must not exceed requestTimeoutMs + 3000 (%d)" $list (add $request 3000)) -}}
+{{- end -}}
 {{- end }}
 
 {{/*

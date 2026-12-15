@@ -78,6 +78,7 @@ replicaCount:
   compactor: 1
   reportserver: 0
   o2ai: 2
+  dex: 1
 
 scheduler:
   extraEnv: []
@@ -116,16 +117,24 @@ router:
 ingester:
   extraEnv: []
   podLabels: {}
+  # -- Run the preStop drain hook without HPA autoscaling. Before the pod stops, the hook
+  # disables the node (PUT /node/enable?value=false) and waits for GET /node/drain_status to
+  # report it is ready (up to ~16 minutes), so a node drain, eviction or rollout does not cut
+  # ingestion short. It is always on when autoscaling.ingester.enabled is true.
+  # Enabling it changes the pod template, so the ingesters roll once.
+  drainOnShutdown:
+    enabled: false
   # -- Seconds Kubernetes waits for the ingester pod to stop before killing it.
-  # When autoscaling.ingester.enabled is true the preStop hook drains the node and uploads
-  # pending files (up to ~16 minutes), so this defaults to 1200 in that case.
-  # Leave empty to use that default (or the Kubernetes default of 30 when autoscaling is off).
+  # When the drain hook runs (autoscaling.ingester.enabled or drainOnShutdown.enabled) it can
+  # take up to ~16 minutes, so this defaults to 1200 in that case.
+  # Leave empty to use that default (or the Kubernetes default of 30 when the hook is off).
   terminationGracePeriodSeconds:
   # -- What happens to ingester PVCs when the StatefulSet is scaled down or deleted.
   # Requires Kubernetes >= 1.27. Empty keeps the Kubernetes default (Retain for both).
   # WARNING: the ingester volume holds the WAL. Only set `whenScaled: Delete` when the preStop
-  # drain is enabled (autoscaling.ingester.enabled) and terminationGracePeriodSeconds is long
-  # enough for it to finish; otherwise data not yet uploaded is lost on every scale-down.
+  # drain is enabled (autoscaling.ingester.enabled or drainOnShutdown.enabled) and
+  # terminationGracePeriodSeconds is long enough for it to finish; otherwise data not yet
+  # uploaded is lost on every scale-down.
   persistentVolumeClaimRetentionPolicy: {}
   headless:
     enabled: false
@@ -183,6 +192,18 @@ reportserver:
       value: /tmp/.chromium
     - name: XDG_CACHE_HOME
       value: /tmp/.chromium
+
+# ZO_REPORT_SERVER_SECRET from a Secret you manage instead of the one the chart creates.
+# Without it the chart generates the value and reads it back with `lookup` on later upgrades.
+# `helm template`, and tools that render with it such as Argo CD, have no
+# `lookup`, so every render gets a new random value, and its checksum annotation restarts the
+# pods that read it on every sync. Name a Secret in the release namespace with the key
+# ZO_REPORT_SERVER_SECRET here: the chart then creates no Secret of its own and sets no
+# checksum for it, so restart the pods yourself when you rotate the value.
+# Do not name the chart's own <fullname>-report-server Secret: the chart stops rendering it, so Helm
+# deletes it on that upgrade and the pods that read it fail to start.
+reportServerSecret:
+  existingSecret: ""
 
 # Enable the following to use an external secret instead of placing credentials under the auth section in this values.yaml file
 externalSecret:
@@ -246,9 +267,9 @@ auth:
   ZO_TRACING_HEADER_KEY: "Authorization"
   ZO_TRACING_HEADER_VALUE: "Basic cm9vdEBleGFtcGxlLmNvbTpDb21wbGV4cGFzcyMxMjM="
   ZO_RUM_CLIENT_TOKEN: ""
-  ZO_REPORT_USER_EMAIL: "" # Check details at https://github.com/openobserve/o2_report_server
-  ZO_REPORT_USER_PASSWORD: ""
-  ZO_REPORT_SERVER_SECRET: "" # Shared by OpenObserve and the report server; empty means the chart generates one and keeps it across upgrades
+  ZO_REPORT_USER_EMAIL: "" # Check details at https://github.com/openobserve/o2_report_server. Empty means ZO_ROOT_USER_EMAIL
+  ZO_REPORT_USER_PASSWORD: "" # Empty means ZO_ROOT_USER_PASSWORD
+  ZO_REPORT_SERVER_SECRET: "" # Shared by OpenObserve and the report server; empty means the chart generates one and keeps it across upgrades (see reportServerSecret.existingSecret)
   ZO_SMTP_USER_NAME: "" # your SMTP username
   ZO_SMTP_PASSWORD: "" # your SMTP password
   O2_AI_API_KEY: "" # AI API key for o2ai
@@ -401,6 +422,8 @@ config:
   ZO_COMPACT_DELETE_FILES_DELAY_MINUTES: "120"
   ZO_COMPACT_BATCH_SIZE: "0"
   ZO_COMPACT_BLOCKED_ORGS: ""
+  ZO_DYNAMIC_PARTITION_STREAM_TYPES: "" # comma-separated stream types (logs, metrics, traces) the compactor partitions dynamically by daily volume, e.g. "metrics"; empty = off
+  ZO_DYNAMIC_PARTITION_WINDOW_DAYS: "7" # closed days that must all agree before the compactor moves a stream between hourly and daily partitions; at least 3
   ZO_MEMORY_CACHE_ENABLED: "false"
   ZO_MEMORY_CACHE_STRATEGY: "lru" # lru, fifo, time_lru https://github.com/openobserve/openobserve/pull/6489
   ZO_MEMORY_CACHE_MAX_SIZE: "0"
@@ -511,7 +534,7 @@ config:
   ZO_MMDB_GEOLITE_ASNDB_URL: "https://geoip.zinclabs.dev/GeoLite2-ASN.mmdb"
   ZO_MMDB_GEOLITE_ASNDB_SHA256_URL: "https://geoip.zinclabs.dev/GeoLite2-ASN.sha256"
   ZO_REPORT_USER_NAME: ""
-  ZO_REPORT_USER_PASSWORD: "" # Only read with externalSecret; otherwise the chart Secret sets the root user's password
+  ZO_REPORT_USER_PASSWORD: "" # Only read with externalSecret; otherwise the chart Secret sets auth.ZO_REPORT_USER_PASSWORD (or the root user's password)
   ZO_REPORT_SERVER_URL: ""
   ZO_REPORT_SERVER_SKIP_TLS_VERIFY: "false"
   ZO_SELF_METRIC_CONSUMPTION_ENABLED: "false" # self-consume metrics generated by openobserve
@@ -575,6 +598,9 @@ serviceMonitor:
 service:
   type: ClusterIP
   # type: LoadBalancer
+  # With type LoadBalancer both HTTP and internal gRPC (5081) are published. Limit the allowed
+  # client CIDRs here, or use an internal load balancer. Only applied with type LoadBalancer.
+  loadBalancerSourceRanges: []
   http_port: 5080
   grpc_port: 5081
   report_server_port: 5082
@@ -586,6 +612,9 @@ service:
 serviceIngester:
   type: ClusterIP
   # type: LoadBalancer
+  # With type LoadBalancer both HTTP and internal gRPC (5081) are published. Limit the allowed
+  # client CIDRs here, or use an internal load balancer. Only applied with type LoadBalancer.
+  loadBalancerSourceRanges: []
   http_port: 5080
   grpc_port: 5081
   report_server_port: 5082
@@ -771,6 +800,11 @@ gateway:
         #   - name: eg-external
         #     namespace: custom-namespace
         #     sectionName: https
+        #   # ListenerSet (or any other parent kind) instead of a Gateway:
+        #   - name: my-listenerset
+        #     group: gateway.networking.k8s.io
+        #     kind: ListenerSet
+        #     sectionName: https
         hostnames:
           - "api.openobserve.ai"
         rules:
@@ -832,7 +866,13 @@ resources:
   scheduler: {}
   dex: {}
   reportserver: {}
-  openfga: {}
+  openfga:
+    requests:
+      cpu: 500m
+      memory: 256Mi
+    limits:
+      cpu: "2"
+      memory: 1Gi
   o2ai:
     requests:
       memory: "256Mi"
@@ -1087,8 +1127,24 @@ enterprise:
       O2_OPENFGA_PAGE_SIZE: "100"
     image:
       repository: openfga/openfga
-      tag: latest
+      tag: v1.22.1
       pullPolicy: IfNotPresent
+    # O2 is told the server list deadline only for these tags; any other tag keeps per-object checks.
+    listTestedTags: [v1.22.1]
+    replicas: 2
+    # OPENFGA_REQUEST_TIMEOUT in ms; the chart refuses values below 3000 (0 included).
+    requestTimeoutMs: 5000
+    # OPENFGA_LIST_OBJECTS_DEADLINE in ms; must be 3000 to requestTimeoutMs + 3000 or OpenFGA refuses to start.
+    listObjectsDeadlineMs: 5000
+    datastore:
+      # Per pod: (replicas + 1 surge pod) x maxOpenConns plus the OpenObserve pool must stay below Postgres max_connections.
+      maxOpenConns: 30
+      maxIdleConns: 10
+    # Server caches serve stale answers for seconds after a revoke, so they stay off.
+    caches:
+      checkQuery: false
+      checkIterator: false
+      cacheController: false
   dex:
     enabled: false
     podLabels: {}
