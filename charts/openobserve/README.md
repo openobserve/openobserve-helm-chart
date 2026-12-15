@@ -249,20 +249,89 @@ resources:
 
 The declared list deadline must never be above the deadline the OpenFGA server really applies. A declaration above the real server deadline lets truncated lists through, so users can miss objects they are allowed to see. Change the two timeouts through these values, never by setting `OPENFGA_*` variables on the OpenFGA pod directly.
 
-**An OpenFGA the chart does not deploy.** The chart always points OpenObserve at its own OpenFGA service. To use another OpenFGA server, keep `enterprise.openfga.enabled: true` and override the config map keys through `extraEnv`; an `env` entry on the container wins over the config map:
+**An OpenFGA the chart does not deploy.** To use an OpenFGA that runs elsewhere, such as the one OpenFGA of a [super cluster](#super-cluster), keep `enterprise.openfga.enabled: true` and set `enterprise.openfga.externalUrl` to its base URL, without a `/stores` suffix. The chart then deploys no OpenFGA and points OpenObserve at that URL:
 
 ```yaml
-extraEnv:
-  - name: O2_OPENFGA_BASE_URL
-    value: http://openfga.example.internal:8080
-  # The server's effective list deadline: min(its request timeout, its list deadline), in ms.
-  - name: O2_OPENFGA_LIST_SERVER_DEADLINE_MS
-    value: "5000"
+enterprise:
+  openfga:
+    enabled: true
+    externalUrl: http://openfga.example.internal:8080
 ```
 
-If you do not know that server's deadline, do not add `O2_OPENFGA_LIST_SERVER_DEADLINE_MS`; set `enterprise.openfga.listTestedTags: []` instead, so the config map declares none and OpenObserve checks objects one by one. Otherwise the config map still declares the deadline of the chart's own OpenFGA. The chart still deploys its own OpenFGA in this setup, unused.
+The config map still declares `O2_OPENFGA_REQUEST_TIMEOUT_MS` and `O2_OPENFGA_LIST_SERVER_DEADLINE_MS` from `requestTimeoutMs`, `listObjectsDeadlineMs`, `image.tag` and `listTestedTags`, so these values must describe that server. When it is another release of this chart with the same values, leave them as they are. The chart checks the timeouts only for the OpenFGA it deploys. If you do not know its deadline, set `enterprise.openfga.listTestedTags: []`, so that the config map declares none and OpenObserve checks objects one by one.
 
 **Alerts.** `examples/alerts/openfga-authz.yaml` holds example Prometheus rules for permission-check failures, calls per request and Check latency. The chart does not install them. Test them with `promtool test rules examples/alerts/openfga-authz.test.yaml`.
+
+### Dex (single sign-on)
+
+With `enterprise.dex.enabled: true` the chart deploys Dex from `enterprise.dex.config` and configures OpenObserve to use it.
+
+- **A Dex the chart does not deploy.** Also set `enterprise.dex.external: true`. The chart then deploys no Dex, and OpenObserve uses the Dex at `enterprise.dex.config.issuer` with the client in `enterprise.dex.config.staticClients[0]`: its `id`, its `secret` and its first `redirectURIs` entry, which must be this installation's `/config/redirect` URL. That client must be registered with the other Dex, including this redirect URL. Set `enterprise.dex.parameters.O2_CALLBACK_URL` to this installation's `/web/cb` URL too, or after signing in users are sent to the default, `openobserve.example.com`. Helm replaces the whole `staticClients` list, so give the complete entry:
+
+  ```yaml
+  enterprise:
+    dex:
+      enabled: true
+      external: true
+      config:
+        issuer: https://dex.example.com/dex          # the issuer of the other Dex, exactly
+        staticClients:
+          - id: o2-client
+            secret: "<client secret registered with that Dex>"
+            redirectURIs:
+              - https://o2-eu1.example.com/config/redirect
+      parameters:
+        O2_CALLBACK_URL: https://o2-eu1.example.com/web/cb
+  ```
+
+  With `externalSecret.enabled: true`, put `O2_DEX_CLIENT_SECRET` in the external Secret and leave `secret` empty: with `external: true` the chart does not copy the client secret into the ConfigMap.
+- **Connector policy.** `enterprise.dex.connectorPolicy` sets `O2_DEX_CONNECTOR_POLICY` from a list, one entry per Dex connector, which the chart renders as JSON; a string is used as the JSON itself. When it is set, only the connectors it lists can sign users in. OpenObserve v1.1.x and v1.2.x, including this chart's default image, ignore it; v1.3.0 and later read it. The keys are described in [Connector policy](https://openobserve.ai/docs/administration/configuration/environment-variables/#connector-policy) in the OpenObserve environment variable reference. Read it before turning the policy on: it changes more than the keys you set. For example, claims from a listed connector no longer create organizations, and place users in `_meta` only with `may_grant_meta: true`.
+
+  ```yaml
+  enterprise:
+    dex:
+      connectorPolicy:
+        - id: ldap
+          max_role: editor
+  ```
+
+### Super cluster
+
+A super cluster joins OpenObserve Enterprise clusters, usually one per region, so that federated search can read all of them. Follow the [supercluster setup guide](https://openobserve.ai/docs/enterprise-setup/supercluster/): it turns the settings below on in steps, in an order that matters, so do not install a cluster with all of them at once. Once set up, each cluster's release holds:
+
+```yaml
+config:
+  ZO_CLUSTER_NAME: eu1                 # unique in the super cluster
+  ZO_NATS_PREFIX: eu1_                 # unique in the super cluster
+auth:
+  ZO_EXT_AUTH_SALT: "<the same value in every cluster>"
+enterprise:
+  parameters:
+    O2_SUPER_CLUSTER_ENABLED: "true"
+    O2_SUPER_CLUSTER_REGION: eu-west-1
+    O2_SUPER_CLUSTER_PUBLIC_ADDR: "<address of this cluster's querier gRPC load balancer>"
+    O2_SUPER_CLUSTER_PUBLIC_PORT: "5081"
+    O2_SUPER_CLUSTER_GRPC_TOKEN: "<the same value in every cluster>"
+  openfga:
+    externalUrl: "http://<OpenFGA of the cluster that runs it>:8080"   # in every cluster but that one
+```
+
+| Value | Meaning |
+|---|---|
+| `enterprise.parameters.O2_SUPER_CLUSTER_REGION` | The region shown in the **Region** selector of federated search. Several clusters can share a region. Left empty, OpenObserve uses `default`; name each region instead. |
+| `auth.ZO_EXT_AUTH_SALT` | Salt for credentials derived from user passwords, 16 to 48 bytes, in the chart Secret when set. Every cluster needs the same value. Set it before the first start: on an existing install it replaces the salt in use, and presigned links and other logins derived from that salt stop working. OpenObserve never stores this value, so keep it set. With `externalSecret.enabled: true`, put `ZO_EXT_AUTH_SALT` in that Secret instead. |
+| `enterprise.openfga.externalUrl` | Every cluster must use one OpenFGA. Deploy it in one cluster and point the others at it. See [OpenFGA](#openfga-permission-checks). Each permission check in the other clusters then crosses to that cluster: one per stream for a search, and one per stream, 16 at a time, when a user without an organization-wide grant lists streams. OpenObserve sets no timeout on these checks, so a slow link slows their requests and a stalled one holds them. Run OpenFGA in the cluster that serves most users. |
+| `enterprise.dex.external` | With SSO, one Dex can serve every cluster. Deploy it in one cluster, with an ingress that users' browsers and the other clusters reach, and list every cluster's `/config/redirect` URL in its `staticClients[0].redirectURIs`, its own first. Set `external: true` in the others. Set the same `enterprise.dex.connectorPolicy` in every cluster. See [Dex](#dex-single-sign-on). |
+
+With `externalSecret.enabled: true`, leave `O2_SUPER_CLUSTER_GRPC_TOKEN` empty here and put it in the external Secret: the chart otherwise copies it into the ConfigMap.
+
+An `extraEnv` entry, and a key of the same name in the external Secret, still win over all of these values. If an earlier release set them that way, such as `O2_SUPER_CLUSTER_REGION`, `O2_OPENFGA_BASE_URL` or `O2_DEX_ENABLED`, remove those entries when you move to the values above: a stale `O2_OPENFGA_BASE_URL` would silently override `externalUrl`. If that release also set `enterprise.openfga.enabled: false` or `enterprise.dex.enabled: false` to avoid deploying them, set them back to `true`, or RBAC and SSO turn off.
+
+The guide also covers what this README does not repeat:
+
+- the NATS gateways, the load balancers between the clusters, and the other settings that must differ between clusters;
+- `config.ZO_NATS_QUEUE_MAX_SIZE`: with the default, the queues super cluster mode adds fill the JetStream volume and OpenObserve pods fail at startup with `insufficient storage`;
+- security: traffic between the clusters is not encrypted, and the chart's OpenFGA accepts requests without a key, so anyone who reaches it can change permissions. Keep these ports on a private network and turn on OpenFGA's pre-shared key.
 
 ## Status page custom domains
 

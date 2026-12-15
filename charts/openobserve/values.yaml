@@ -221,6 +221,7 @@ externalSecret:
 #   ZO_ROOT_USER_EMAIL: "root@example.com"
 #   ZO_ROOT_USER_PASSWORD: "Complexpass#123"
 #   ZO_ROOT_USER_TOKEN: ""
+#   ZO_EXT_AUTH_SALT: "" # Optional; the same value in every cluster of a super cluster
 
 #   # do not need to set this if enabled minio is being used. settings will be picked from minio section. Also IRSA is preferred if on EKS. Set the Service account section with the correct IAM role ARN. Refer https://zinc.dev/docs/guide/ha_deployment/#amazon-eks-s3
 #   ZO_S3_ACCESS_KEY: ""
@@ -242,8 +243,9 @@ externalSecret:
 #   O2_MASTER_ENCRYPTION_KEY: "" # Optional; encrypts stored secrets at rest (see enterprise.parameters.ZO_MASTER_ENCRYPTION_KEY)
 #   # With externalSecret the chart also keeps the values below in its ConfigMap. Values set here win over it.
 #   # For the tokens, also leave the chart values (config.*, enterprise.parameters.*) empty so the ConfigMap
-#   # holds nothing secret. That doesn't apply to O2_DEX_CLIENT_SECRET: Dex needs staticClients[0].secret.
-#   O2_DEX_CLIENT_SECRET: "" # Must match enterprise.dex.config.staticClients[0].secret
+#   # holds nothing secret. That doesn't apply to O2_DEX_CLIENT_SECRET while the chart deploys Dex: Dex needs
+#   # staticClients[0].secret. With enterprise.dex.external, leave that secret empty; the ConfigMap then holds none.
+#   O2_DEX_CLIENT_SECRET: "" # Must match the client secret Dex has: staticClients[0].secret, or the one registered with an external Dex
 #   ZO_INTERNAL_GRPC_TOKEN: ""
 #   ZO_USAGE_REPORTING_CREDS: ""
 #   O2_SUPER_CLUSTER_GRPC_TOKEN: ""
@@ -255,6 +257,12 @@ auth:
   ZO_ROOT_USER_EMAIL: "root@example.com"
   ZO_ROOT_USER_PASSWORD: "Complexpass#123"
   ZO_ROOT_USER_TOKEN: ""
+  # Salt for credentials derived from user passwords, 16 to 48 bytes. Empty: a new install generates
+  # one and stores it in the meta store. A value set here is never stored, so keep it set. Every
+  # cluster of a super cluster needs the same value. Set it before the first start: on an existing
+  # install it replaces the salt in use, and logins derived from that salt, such as presigned
+  # links, stop working.
+  ZO_EXT_AUTH_SALT: ""
 
   # do not need to set this if enabled minio is being used. settings will be picked from minio section. Also IRSA is preferred if on EKS. Set the Service account section with the correct IAM role ARN. Refer https://zinc.dev/docs/guide/ha_deployment/#amazon-eks-s3
   ZO_S3_ACCESS_KEY: ""
@@ -1066,6 +1074,8 @@ enterprise:
     O2_SUPER_CLUSTER_PUBLIC_ADDR: ""
     O2_SUPER_CLUSTER_PUBLIC_PORT: ""
     O2_SUPER_CLUSTER_GRPC_TOKEN: ""
+    # Shown in the Region selector of federated search. Empty leaves it out, so OpenObserve uses "default": name each region.
+    O2_SUPER_CLUSTER_REGION: ""
     O2_SEARCH_GROUP_CPU_LIMIT_ENABLED: "false"
     O2_SEARCH_GROUP_DYNAMIC_RESOURCE: "true"
     O2_SEARCH_GROUP_LONG_MAX_CPU: "50%"
@@ -1119,6 +1129,11 @@ enterprise:
     O2_LLM_REVIEW_RECONCILE_INTERVAL_SECS: "600"
   openfga:
     enabled: true
+    # URL of an OpenFGA that runs elsewhere, such as the one OpenFGA that every cluster of a super
+    # cluster shares, without a /stores suffix. When set, the chart deploys no OpenFGA and points
+    # OpenObserve at this URL. requestTimeoutMs, listObjectsDeadlineMs, image.tag and listTestedTags
+    # must then describe that server.
+    externalUrl: ""
     podLabels: {}
     parameters:
       O2_OPENFGA_LIST_ONLY_PERMITTED: "false"
@@ -1147,6 +1162,18 @@ enterprise:
       cacheController: false
   dex:
     enabled: false
+    # true: use a Dex that runs elsewhere, such as the shared Dex of a super cluster. The chart deploys
+    # no Dex; OpenObserve uses config.issuer and the id, secret and first redirect URI of
+    # config.staticClients[0], which must be a client registered with that Dex, and
+    # parameters.O2_CALLBACK_URL, which must be this installation's /web/cb URL.
+    external: false
+    # O2_DEX_CONNECTOR_POLICY as a list: one entry per Dex connector, rendered as JSON. A string is used
+    # as the JSON itself. When set, only the connectors listed can sign users in. OpenObserve v1.1.x and
+    # v1.2.x ignore it. Example:
+    #   connectorPolicy:
+    #     - id: ldap
+    #       max_role: editor
+    connectorPolicy: []
     podLabels: {}
     parameters:
       O2_CALLBACK_URL: https://openobserve.example.com/web/cb

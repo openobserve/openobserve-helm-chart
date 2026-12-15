@@ -1,4 +1,4 @@
-{{- if and .Values.enterprise.enabled .Values.enterprise.dex.enabled }}
+{{- if include "openobserve.dexDeployed" . }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:

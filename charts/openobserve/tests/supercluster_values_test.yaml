@@ -1,0 +1,260 @@
+suite: super cluster values, an OpenFGA or Dex that runs elsewhere, connector policy and auth salt
+set:
+  enterprise.enabled: true
+tests:
+  # --- super cluster region ---
+  - it: leaves an empty region out, so OpenObserve uses its default
+    template: templates/configmap.yaml
+    asserts:
+      - notExists:
+          path: data.O2_SUPER_CLUSTER_REGION
+  - it: renders the region that is set
+    template: templates/configmap.yaml
+    set:
+      enterprise.parameters.O2_SUPER_CLUSTER_REGION: eu-west-1
+    asserts:
+      - equal:
+          path: data.O2_SUPER_CLUSTER_REGION
+          value: eu-west-1
+
+  # --- OpenFGA ---
+  - it: deploys OpenFGA and points OpenObserve at it by default
+    set:
+      auth.ZO_META_POSTGRES_DSN: postgres://u:p@db:5432/app
+    asserts:
+      - hasDocuments:
+          count: 1
+        template: templates/openfga-datastore-secret.yaml
+      - hasDocuments:
+          count: 1
+        template: templates/openfga-deployment.yaml
+      - hasDocuments:
+          count: 1
+        template: templates/openfga-svc.yaml
+      - hasDocuments:
+          count: 1
+        template: templates/openfga-pdb.yaml
+      - equal:
+          path: data.O2_OPENFGA_BASE_URL
+          value: http://RELEASE-NAME-openobserve-openfga.NAMESPACE.svc.cluster.local:8080
+        template: templates/configmap.yaml
+  - it: deploys no OpenFGA with externalUrl
+    set:
+      enterprise.openfga.externalUrl: http://openfga.us1.example.internal:8080
+      auth.ZO_META_POSTGRES_DSN: postgres://u:p@db:5432/app
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/openfga-deployment.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/openfga-svc.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/openfga-pdb.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/openfga-datastore-secret.yaml
+  - it: points OpenObserve at externalUrl and keeps RBAC and the timeouts on
+    template: templates/configmap.yaml
+    set:
+      enterprise.openfga.externalUrl: http://openfga.us1.example.internal:8080
+    asserts:
+      - equal:
+          path: data.O2_OPENFGA_BASE_URL
+          value: http://openfga.us1.example.internal:8080
+      - equal:
+          path: data.O2_OPENFGA_ENABLED
+          value: "true"
+      - equal:
+          path: data.O2_OPENFGA_REQUEST_TIMEOUT_MS
+          value: "6000"
+      - equal:
+          path: data.O2_OPENFGA_LIST_SERVER_DEADLINE_MS
+          value: "5000"
+  - it: keeps the client secret out of the ConfigMap with an external Dex and externalSecret
+    template: templates/configmap.yaml
+    set:
+      externalSecret.enabled: true
+      enterprise.dex.enabled: true
+      enterprise.dex.external: true
+    asserts:
+      - notExists:
+          path: data.O2_DEX_CLIENT_SECRET
+  - it: still copies the client secret into the ConfigMap with a deployed Dex and externalSecret
+    template: templates/configmap.yaml
+    set:
+      externalSecret.enabled: true
+      enterprise.dex.enabled: true
+    asserts:
+      - exists:
+          path: data.O2_DEX_CLIENT_SECRET
+
+  # --- Dex ---
+  - it: deploys Dex when it is enabled and not external
+    set:
+      enterprise.dex.enabled: true
+      enterprise.dex.ingress.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 1
+        template: templates/dex-ingress.yaml
+      - hasDocuments:
+          count: 1
+        template: templates/dex-clusterrole.yaml
+      - hasDocuments:
+          count: 1
+        template: templates/dex-clusterrolebinding.yaml
+      - hasDocuments:
+          count: 1
+        template: templates/dex-deployment.yaml
+      - hasDocuments:
+          count: 1
+        template: templates/dex-service.yaml
+      - hasDocuments:
+          count: 1
+        template: templates/dex-secret.yaml
+      - hasDocuments:
+          count: 1
+        template: templates/dex-serviceaccount.yaml
+  - it: deploys no Dex with external
+    set:
+      enterprise.dex.enabled: true
+      enterprise.dex.external: true
+      enterprise.dex.ingress.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/dex-deployment.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/dex-service.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/dex-secret.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/dex-ingress.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/dex-serviceaccount.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/dex-clusterrole.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/dex-clusterrolebinding.yaml
+  - it: keeps configuring OpenObserve for SSO against the external Dex
+    set:
+      enterprise.dex.enabled: true
+      enterprise.dex.external: true
+      enterprise.dex.config.issuer: https://dex.example.com/dex
+      enterprise.dex.config.staticClients:
+        - id: o2-client
+          secret: s3cret
+          redirectURIs:
+            - https://o2-eu1.example.com/config/redirect
+      enterprise.dex.parameters.O2_CALLBACK_URL: https://o2-eu1.example.com/web/cb
+    asserts:
+      - equal:
+          path: data.O2_DEX_ENABLED
+          value: "true"
+        template: templates/configmap.yaml
+      - equal:
+          path: data.O2_DEX_BASE_URL
+          value: https://dex.example.com/dex
+        template: templates/configmap.yaml
+      - equal:
+          path: data.O2_DEX_CLIENT_ID
+          value: o2-client
+        template: templates/configmap.yaml
+      - equal:
+          path: data.O2_DEX_REDIRECT_URL
+          value: https://o2-eu1.example.com/config/redirect
+        template: templates/configmap.yaml
+      - equal:
+          path: data.O2_CALLBACK_URL
+          value: https://o2-eu1.example.com/web/cb
+        template: templates/configmap.yaml
+      - equal:
+          path: stringData.O2_DEX_CLIENT_SECRET
+          value: s3cret
+        template: templates/secret.yaml
+
+  # --- connector policy ---
+  - it: renders no connector policy by default
+    template: templates/configmap.yaml
+    asserts:
+      - notExists:
+          path: data.O2_DEX_CONNECTOR_POLICY
+  - it: passes a connector policy given as a JSON string through unchanged
+    template: templates/configmap.yaml
+    set:
+      enterprise.dex.connectorPolicy: '[{"id":"ldap","max_role":"editor"}]'
+    asserts:
+      - equal:
+          path: data.O2_DEX_CONNECTOR_POLICY
+          value: '[{"id":"ldap","max_role":"editor"}]'
+  - it: renders the connector policy as a JSON array
+    template: templates/configmap.yaml
+    set:
+      enterprise.dex.connectorPolicy:
+        - id: ldap
+          issuer: https://sso.example.com
+          max_role: editor
+        - id: okta
+          domains: [example.com]
+          immutable_subject: true
+          link: domain_proof
+    asserts:
+      - equal:
+          path: data.O2_DEX_CONNECTOR_POLICY
+          value: '[{"id":"ldap","issuer":"https://sso.example.com","max_role":"editor"},{"domains":["example.com"],"id":"okta","immutable_subject":true,"link":"domain_proof"}]'
+
+  # --- ZO_EXT_AUTH_SALT ---
+  - it: leaves ZO_EXT_AUTH_SALT out of the Secret by default
+    template: templates/secret.yaml
+    asserts:
+      - notExists:
+          path: stringData.ZO_EXT_AUTH_SALT
+  - it: puts ZO_EXT_AUTH_SALT in the Secret, not the ConfigMap
+    set:
+      auth.ZO_EXT_AUTH_SALT: 0123456789abcdef0123456789abcdef
+    asserts:
+      - equal:
+          path: stringData.ZO_EXT_AUTH_SALT
+          value: 0123456789abcdef0123456789abcdef
+        template: templates/secret.yaml
+      - notExists:
+          path: data.ZO_EXT_AUTH_SALT
+        template: templates/configmap.yaml
+
+  # --- an upgrade with --reuse-values keeps the stored values of an older release, without the new keys ---
+  - it: renders with the new keys absent
+    set:
+      enterprise.dex.enabled: true
+      enterprise.parameters.O2_SUPER_CLUSTER_REGION: null
+      enterprise.openfga.externalUrl: null
+      enterprise.dex.external: null
+      enterprise.dex.connectorPolicy: null
+      auth.ZO_EXT_AUTH_SALT: null
+    asserts:
+      - notExists:
+          path: data.O2_SUPER_CLUSTER_REGION
+        template: templates/configmap.yaml
+      - notExists:
+          path: data.O2_DEX_CONNECTOR_POLICY
+        template: templates/configmap.yaml
+      - equal:
+          path: data.O2_OPENFGA_BASE_URL
+          value: http://RELEASE-NAME-openobserve-openfga.NAMESPACE.svc.cluster.local:8080
+        template: templates/configmap.yaml
+      - hasDocuments:
+          count: 1
+        template: templates/openfga-deployment.yaml
+      - hasDocuments:
+          count: 1
+        template: templates/dex-deployment.yaml
+      - notExists:
+          path: stringData.ZO_EXT_AUTH_SALT
+        template: templates/secret.yaml
