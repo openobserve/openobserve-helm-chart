@@ -1,0 +1,46 @@
+suite: eBPF network failed connections
+templates:
+  - templates/ebpf.yaml
+set:
+  ebpf.enabled: true
+tests:
+  - it: adds the failed connections feature and attribute selection with network flows
+    set:
+      ebpf.network.enabled: true
+    asserts:
+      - contains:
+          path: spec.config.receivers.obi.metrics.features
+          content: stats_tcp_failed_connections
+      - contains:
+          path: spec.config.receivers.obi.metrics.features
+          content: network
+      - contains:
+          path: spec.config.receivers.obi.attributes.select["obi.stat.tcp.failed.connections"].include
+          content: reason
+      - contains:
+          path: spec.config.receivers.obi.attributes.select["obi.stat.tcp.failed.connections"].include
+          content: k8s.src.owner.name
+      - notContains:
+          path: spec.config.receivers.obi.attributes.select["obi.stat.tcp.failed.connections"].include
+          content: k8s.src.node.name
+  - it: sends flows only when failedConnections is false
+    set:
+      ebpf.network.enabled: true
+      ebpf.network.failedConnections: false
+    asserts:
+      - equal:
+          path: spec.config.receivers.obi.metrics.features
+          value: [network]
+      - notExists:
+          path: spec.config.receivers.obi.attributes.select["obi.stat.tcp.failed.connections"]
+      - exists:
+          path: spec.config.receivers.obi.attributes.select["obi.network.flow"]
+  - it: renders no network or failed connections config when tracing only
+    set:
+      ebpf.network.enabled: false
+      ebpf.trace.ports: [8080]
+    asserts:
+      - notExists:
+          path: spec.config.receivers.obi.metrics
+      - notExists:
+          path: spec.config.receivers.obi.attributes

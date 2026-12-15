@@ -23,5 +23,5 @@ WARNING: config.ZO_GRPC_TIMEOUT is deprecated, please rename to config.ZO_GRPC_C
   export SERVICE_IP=$(kubectl get svc --namespace {{ .Release.Namespace }} {{ include "openobserve.fullname" . }} --template "{{"{{ range (index .status.loadBalancer.ingress 0) }}{{.}}{{ end }}"}}")
   echo http://$SERVICE_IP:{{ .Values.service.port }}
 {{- else if contains "ClusterIP" .Values.service.type }}
-  kubectl --namespace {{ .Release.Namespace }} port-forward svc/openobserve-router 5080:5080
+  kubectl --namespace {{ .Release.Namespace }} port-forward svc/{{ include "openobserve.fullname" . }} {{ .Values.service.http_port }}:{{ .Values.service.http_port }}
 {{- end }}
