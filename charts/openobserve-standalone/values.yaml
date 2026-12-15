@@ -85,7 +85,6 @@ headless:
   service:
     annotations: {}
 
-# Credentials for authentication
 # ZO_REPORT_SERVER_SECRET from a Secret you manage instead of the one the chart creates.
 # Without it the chart generates the value and reads it back with `lookup` on later upgrades.
 # `helm template`, and tools that render with it such as Argo CD, have no
@@ -93,9 +92,12 @@ headless:
 # pods that read it on every sync. Name a Secret in the release namespace with the key
 # ZO_REPORT_SERVER_SECRET here: the chart then creates no Secret of its own and sets no
 # checksum for it, so restart the pods yourself when you rotate the value.
+# Do not name the chart's own <fullname>-report-server Secret: the chart stops rendering it, so Helm
+# deletes it on that upgrade and the pods that read it fail to start.
 reportServerSecret:
   existingSecret: ""
 
+# Credentials for authentication
 auth:
   # Either specify root user credentials here, or use an existing secret.
 
@@ -276,6 +278,8 @@ config:
   ZO_COMPACT_DELETE_FILES_DELAY_MINUTES: "120"
   ZO_COMPACT_BATCH_SIZE: "0"
   ZO_COMPACT_BLOCKED_ORGS: ""
+  ZO_DYNAMIC_PARTITION_STREAM_TYPES: "" # comma-separated stream types (logs, metrics, traces) the compactor partitions dynamically by daily volume, e.g. "metrics"; empty = off
+  ZO_DYNAMIC_PARTITION_WINDOW_DAYS: "7" # closed days that must all agree before the compactor moves a stream between hourly and daily partitions; at least 3
   ZO_MEMORY_CACHE_ENABLED: "false"
   ZO_MEMORY_CACHE_STRATEGY: "lru"
   ZO_MEMORY_CACHE_MAX_SIZE: "0"
@@ -406,6 +410,9 @@ serviceMonitor:
 service:
   type: ClusterIP
   # type: LoadBalancer
+  # With type LoadBalancer both HTTP and internal gRPC (5081) are published. Limit the allowed
+  # client CIDRs here, or use an internal load balancer. Only applied with type LoadBalancer.
+  loadBalancerSourceRanges: []
   http_port: 5080
   # http_nodePort: 30580
   grpc_port: 5081
@@ -583,6 +590,11 @@ gateway:
         # gateways:
         #   - name: eg-external
         #     namespace: custom-namespace
+        #     sectionName: https
+        #   # ListenerSet (or any other parent kind) instead of a Gateway:
+        #   - name: my-listenerset
+        #     group: gateway.networking.k8s.io
+        #     kind: ListenerSet
         #     sectionName: https
         hostnames:
           - "ui.openobserve.ai"

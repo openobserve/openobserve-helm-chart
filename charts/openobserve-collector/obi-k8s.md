@@ -676,6 +676,29 @@ four namespaces and the `api` pods on both nodes.
 | Memory | eBPF pods 458-466 MiB with network and tracing; gateway 196-215 MiB |
 | Upgrade | Pass. `helm upgrade --reset-then-reuse-values --set ebpf.enabled=true --set ebpf.network.enabled=true` (Helm 3.22.1) kept the existing trace selectors |
 
+### Failed connections
+
+Run on 2026-12-08 on a three-node kind cluster (Kubernetes v1.34.0, Calico v3.30.3,
+Docker Desktop kernel 7.0.12-linuxkit arm64 with BTF), cert-manager v1.17.2, operator
+v0.161.0 and an in-cluster OpenObserve. Chart 0.10.1 with the failed-connections change in
+this pull request (values: `ebpf.enabled=true`, `ebpf.network.enabled=true`,
+`ebpf.network.failedConnections` at its default). Test traffic:
+`shop/checkout` (Deployment) curls `redis.cache.svc:6379`, blocked by a default-deny
+ingress NetworkPolicy in `cache`, with a 3 s and with a 200 s connect timeout, and
+`payments.shop.svc:9999`, where nothing listens. Counts are `increase` over 30 minutes
+measured about 7 minutes after the install, so they cover about 7 minutes of data.
+
+| Check | Result |
+|---|---|
+| Receiver start | Pass. Collector contrib 0.166.0 (OBI v0.15.2) logged `starting OBI in Stat metrics mode`, `Stats agent successfully started` and `Flows agent successfully started` on all three nodes, 0 error lines, plus the warning that it can't fetch the Kubernetes cluster name |
+| Streams | Pass. `obi_network_flow_bytes` and `obi_stat_tcp_failed_connections` |
+| Labels | Pass. `host_id`, `k8s_cluster`, `k8s_cluster_name`, source and destination namespace, owner name and owner type, `network_tcp_handshake_role`, `reason`, and the resource attributes; no addresses or ports, no node names (not selected) |
+| NetworkPolicy drop | `shop/checkout` to `cache/redis` (Service): `reason=unknown` with the 3 s timeout (61), `timed-out` with the 200 s one (4), role `client` |
+| No listener | `shop/checkout` to `shop/payments` (Service): `reason=refused` (52), role `client`; the gateway StatefulSet to the control-plane Node: `refused` (78) |
+| Service destination | Both Service destinations resolved to the Service, not the pods behind it, as for flows |
+| Values seen | `reason`: `refused`, `reset`, `timed-out`, `unknown`, `other` (short forms with a hyphen); no unreachable rows. `network_tcp_handshake_role`: `client`, `server`, `unknown` |
+| Rows with empty ends | Most rows had empty namespace, owner name and type at both ends (outside the cluster or node-local): `other`/`server` 5564, `reset`/`client` 5131; the control-plane Node to itself, `reset`/`client` 773. See [docs/metrics.md](docs/metrics.md#14-ebpf-failed-connections) |
+
 ## References
 
 - OBI source at tag v0.15.2:

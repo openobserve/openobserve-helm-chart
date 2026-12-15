@@ -266,7 +266,54 @@ until you set the mode. Existing domains keep being served meanwhile, and none c
 verified. Once the mode is on, every domain is checked for its TXT record; a domain whose record was
 removed has 72 hours to get it again, so tell the owners first.
 
-### openobserve 1.1.15 / openobserve-standalone 1.1.11: `reportServerSecret.existingSecret`
+### openobserve-collector 0.11.0 — gateway fills `service.version` from the container image
+
+The gateway's `k8sattributes` now fills `service.version` in the OpenTelemetry order: the
+`resource.opentelemetry.io/service.version` pod annotation, then the `app.kubernetes.io/version`
+label, then the image tag and digest from the pod spec. Before, it used only the label. Traces, OTLP
+logs and OTLP metrics that pass through the gateway from a pod without the label now carry the image
+tag, such as `1.4.2`, `latest` or `1.4.2@sha256:...`; a `service.version` the SDK already set is kept.
+The gateway also adds `container.image.repo_digests`, and turns every `resource.opentelemetry.io/<key>`
+pod annotation into the `<key>` resource attribute, so such an annotation now overrides the
+`app.kubernetes.io/name` label for `service.name`. No values change is needed. If you override
+`gateway.processors.k8sattributes.extract`, copy the new keys into your copy.
+
+### openobserve 1.1.18 — OpenFGA pinned and sized
+
+With `enterprise.openfga.enabled: true`, OpenFGA now runs `openfga/openfga:v1.22.1` instead of `latest`, with
+2 replicas, a PodDisruptionBudget and `resources.openfga` defaulting to requests 500m / 256Mi and limits 2 / 1Gi.
+- The cluster must fit 2 × 500m CPU of requests for OpenFGA. A rollout briefly runs `replicas + 1` pods
+  (`maxSurge: 1`), so Postgres must accept (`replicas` + 1) × `datastore.maxOpenConns` (default 30) OpenFGA
+  connections, up from 2 × 30 during a rollout of the old single replica. Set `enterprise.openfga.replicas: 1` to
+  keep the old pod count.
+- `resources.openfga` is no longer empty by default, and Helm merges your value over the new default. A partial
+  override such as `resources.openfga: {limits: {cpu: 200m, memory: 200Mi}}` now also gets requests 500m / 256Mi,
+  so requests exceed limits and the upgrade is rejected. Set both `requests` and `limits`, or remove the one you
+  do not want with `null` (for example `requests: null`).
+- An explicit `resources.openfga: {}` no longer gives the old 100m-200m CPU: Helm merges it with the new defaults.
+- If your nodes already pulled a `latest` newer than v1.22.1, set `enterprise.openfga.image.tag` to that version
+  before upgrading, and add it to `listTestedTags` only after testing it.
+- Rendering fails when `requestTimeoutMs` or `listObjectsDeadlineMs` is below 3000, or when
+  `listObjectsDeadlineMs` is above `requestTimeoutMs + 3000`.
+
+### openobserve 1.1.19 / openobserve-standalone 1.1.13 — Dex gets only its client secret, `loadBalancerSourceRanges`
+
+**Dex gets only its client secret from the chart's Secret (openobserve).** Dex used to load the
+whole Secret through `envFrom`, including the root, S3, database and SMTP credentials. It now gets
+`O2_DEX_CLIENT_SECRET` only. If your Dex config references other variables from that Secret (a
+connector value like `$ZO_SMTP_PASSWORD`), pass them with `enterprise.dex.extraEnv`. With
+`externalSecret.enabled` nothing changes: Dex still loads your Secret. Dex's pod spec changes, so it
+restarts on upgrade (as all pods do on a chart version change).
+
+**`loadBalancerSourceRanges` for LoadBalancer Services.** `service.loadBalancerSourceRanges`
+(router, and the standalone Service) and `serviceIngester.loadBalancerSourceRanges` restrict which
+client CIDRs can reach a `LoadBalancer`. They are empty by default, so nothing changes unless you
+set them. A LoadBalancer publishes the internal gRPC port (5081) as well as HTTP.
+
+**The packaged chart no longer contains `examples/` or `basic_check.sh` (openobserve).** They
+were never installed; they remain in the Git repository.
+
+### openobserve 1.1.22 / openobserve-standalone 1.1.14 — `reportServerSecret.existingSecret`
 
 Both charts gain `reportServerSecret.existingSecret`, the name of a Secret in the release namespace
 holding `ZO_REPORT_SERVER_SECRET`. With it set, the chart creates no `<fullname>-report-server`
@@ -278,6 +325,9 @@ version bump restarts the OpenObserve pods once, as any chart version bump does.
 
 If you move an existing installation to it, copy the current value into your Secret first, or the
 report server and OpenObserve pick up the new one together on their next restart.
+
+Do not name the chart's own `<fullname>-report-server` Secret: the chart stops rendering it, so
+Helm deletes it on that upgrade and the pods that read it fail to start.
 
 ## Application upgrades
 
