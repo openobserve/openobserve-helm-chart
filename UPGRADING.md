@@ -329,6 +329,19 @@ report server and OpenObserve pick up the new one together on their next restart
 Do not name the chart's own `<fullname>-report-server` Secret: the chart stops rendering it, so
 Helm deletes it on that upgrade and the pods that read it fail to start.
 
+### openobserve 1.1.23 — `auth.ZO_REPORT_USER_EMAIL` and `auth.ZO_REPORT_USER_PASSWORD` take effect
+
+The chart Secret always gave the report server the root user's email and password, so
+`auth.ZO_REPORT_USER_EMAIL` and `auth.ZO_REPORT_USER_PASSWORD` had no effect. They now do. Empty, the
+default, still means the root user, so nothing changes unless you set them. With
+`externalSecret.enabled` nothing changes either: the pods read your Secret.
+
+If you set either value earlier, it starts to apply on this upgrade. The report server then logs in
+as that user, so the user must exist in OpenObserve and be able to open the dashboards it reports
+on. Every OpenObserve pod also gets `ZO_REPORT_USER_PASSWORD` from the chart Secret and pairs it with
+`config.ZO_REPORT_USER_NAME` when it generates reports itself; if you set `config.ZO_REPORT_USER_NAME`,
+set it to the same user as `auth.ZO_REPORT_USER_EMAIL`.
+
 ## Application upgrades
 
 For OpenObserve application upgrades (the `appVersion` / image tag), always consult the
