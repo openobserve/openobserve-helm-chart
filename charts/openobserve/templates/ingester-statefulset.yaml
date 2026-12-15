@@ -10,6 +10,10 @@ spec:
   replicas: {{ .Values.replicaCount.ingester }}
   {{- end }}
   podManagementPolicy: Parallel
+  {{- with .Values.ingester.persistentVolumeClaimRetentionPolicy }}
+  persistentVolumeClaimRetentionPolicy:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
   updateStrategy:
     type: RollingUpdate
     rollingUpdate:
@@ -45,12 +49,24 @@ spec:
       labels:
         {{- include "openobserve.selectorLabels" . | nindent 8 }}
         role: ingester
+        {{- with include "openobserve.podLabels" (list .Values.podLabels .Values.ingester.podLabels) }}
+        {{- . | trim | nindent 8 }}
+        {{- end }}
     spec:
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "openobserve.serviceAccountName" . }}
+      {{- /* The preStop drain hook polls for up to ~16 minutes. It runs with HPA autoscaling
+             (autoscaling.ingester.enabled) or on its own (ingester.drainOnShutdown.enabled).
+             Without a pod-level grace period Kubernetes kills the pod after 30s. */}}
+      {{- $ingesterDrain := or .Values.autoscaling.ingester.enabled (dig "drainOnShutdown" "enabled" false .Values.ingester) }}
+      {{- if .Values.ingester.terminationGracePeriodSeconds }}
+      terminationGracePeriodSeconds: {{ .Values.ingester.terminationGracePeriodSeconds }}
+      {{- else if $ingesterDrain }}
+      terminationGracePeriodSeconds: 1200
+      {{- end }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       
@@ -130,7 +146,7 @@ spec:
             successThreshold: {{ .Values.probes.ingester.config.startupProbe.successThreshold | default 1 }}
             failureThreshold: {{ .Values.probes.ingester.config.startupProbe.failureThreshold | default 3 }}
           {{- end }}
-          {{- if .Values.autoscaling.ingester.enabled }}
+          {{- if $ingesterDrain }}
           lifecycle:
             preStop:
               exec:

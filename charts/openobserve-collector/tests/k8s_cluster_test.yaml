@@ -1,0 +1,24 @@
+suite: k8s_cluster node capacity
+templates:
+  - templates/gateway.yaml
+tests:
+  - it: gateway reports node allocatable CPU and memory
+    asserts:
+      - equal:
+          path: spec.config.receivers.k8s_cluster.allocatable_types_to_report
+          value: [cpu, memory]
+  - it: sends only allocatable metrics from k8s_cluster
+    asserts:
+      - equal:
+          path: spec.config.service.pipelines["metrics/k8s_cluster"].receivers
+          value: [k8s_cluster]
+      - contains:
+          path: spec.config.service.pipelines["metrics/k8s_cluster"].processors
+          content: filter/k8s_cluster_allocatable
+      - equal:
+          path: spec.config.processors["filter/k8s_cluster_allocatable"].metric_conditions
+          value:
+            - not HasPrefix(metric.name, "k8s.node.allocatable_")
+      - notContains:
+          path: spec.config.service.pipelines.metrics.receivers
+          content: k8s_cluster
