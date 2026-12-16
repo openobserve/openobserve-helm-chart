@@ -1,6 +1,6 @@
 {{- $spd := include "openobserve.statusPageDomainsCfg" . | fromJson -}}
 {{- if $spd.enabled }}
-{{- /* A ClusterIP Service of its own for the status page custom domains: 443 and 80 reach the listener ports. The chart creates no load balancer; one made outside the chart is attached to this Service. The router Service is not touched. */}}
+{{- /* A Service of its own for the status page custom domains: 443 and 80 reach the listener ports. ClusterIP by default, for a load balancer made outside the chart; with service.type LoadBalancer this Service is the load balancer. The router Service is not touched. */}}
 apiVersion: v1
 kind: Service
 metadata:
@@ -13,7 +13,14 @@ metadata:
     {{- toYaml . | nindent 4 }}
   {{- end }}
 spec:
-  type: ClusterIP
+  type: {{ $spd.service.type }}
+  {{- if eq $spd.service.type "LoadBalancer" }}
+  externalTrafficPolicy: {{ $spd.service.externalTrafficPolicy }}
+  {{- with $spd.service.loadBalancerSourceRanges }}
+  loadBalancerSourceRanges:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- end }}
   ports:
     - name: https
       port: {{ int $spd.service.httpsPort }}

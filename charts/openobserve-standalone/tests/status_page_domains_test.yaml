@@ -214,6 +214,105 @@ tests:
       - equal:
           path: spec.ports[1].port
           value: 8080
+  - it: renders no load balancer fields on the default ClusterIP Service, whatever the other service values
+    template: templates/domain-listener-service.yaml
+    set:
+      statusPageDomains.enabled: true
+      statusPageDomains.target: domains.example.com
+      statusPageDomains.service.loadBalancerSourceRanges: ["10.0.0.0/8"]
+    asserts:
+      - equal:
+          path: spec.type
+          value: ClusterIP
+      - notExists:
+          path: spec.externalTrafficPolicy
+      - notExists:
+          path: spec.loadBalancerSourceRanges
+  - it: makes the domain Service the load balancer, keeping the visitor's address, with service.type LoadBalancer
+    template: templates/domain-listener-service.yaml
+    set:
+      statusPageDomains.enabled: true
+      statusPageDomains.target: domains.example.com
+      statusPageDomains.service.type: LoadBalancer
+      statusPageDomains.service.annotations:
+        service.beta.kubernetes.io/aws-load-balancer-type: nlb
+    asserts:
+      - equal:
+          path: spec.type
+          value: LoadBalancer
+      - equal:
+          path: spec.externalTrafficPolicy
+          value: Local
+      - notExists:
+          path: spec.loadBalancerSourceRanges
+      - equal:
+          path: metadata.annotations["service.beta.kubernetes.io/aws-load-balancer-type"]
+          value: nlb
+      - equal:
+          path: spec.ports
+          value:
+            - name: https
+              port: 443
+              targetPort: domain-https
+              protocol: TCP
+            - name: http
+              port: 80
+              targetPort: domain-http
+              protocol: TCP
+      - equal:
+          path: spec.selector
+          value:
+            app.kubernetes.io/name: openobserve-standalone
+            app.kubernetes.io/instance: RELEASE-NAME
+            app.kubernetes.io/component: openobserve
+  - it: takes the traffic policy and source ranges of the load balancer from values
+    template: templates/domain-listener-service.yaml
+    set:
+      statusPageDomains.enabled: true
+      statusPageDomains.target: domains.example.com
+      statusPageDomains.service.type: LoadBalancer
+      statusPageDomains.service.externalTrafficPolicy: Cluster
+      statusPageDomains.service.loadBalancerSourceRanges: ["10.0.0.0/8", "192.168.0.0/16"]
+    asserts:
+      - equal:
+          path: spec.externalTrafficPolicy
+          value: Cluster
+      - equal:
+          path: spec.loadBalancerSourceRanges
+          value: ["10.0.0.0/8", "192.168.0.0/16"]
+  - it: keeps the visitor's address when stored values have a service block without the new keys
+    template: templates/domain-listener-service.yaml
+    set:
+      statusPageDomains.enabled: true
+      statusPageDomains.target: domains.example.com
+      statusPageDomains.service.type: LoadBalancer
+      statusPageDomains.service.externalTrafficPolicy: null
+      statusPageDomains.service.loadBalancerSourceRanges: null
+    asserts:
+      - equal:
+          path: spec.externalTrafficPolicy
+          value: Local
+      - notExists:
+          path: spec.loadBalancerSourceRanges
+  - it: fails on a Service type other than ClusterIP or LoadBalancer
+    template: templates/openobserve-statefulset.yaml
+    set:
+      statusPageDomains.enabled: true
+      statusPageDomains.target: domains.example.com
+      statusPageDomains.service.type: NodePort
+    asserts:
+      - failedTemplate:
+          errorPattern: 'statusPageDomains.service.type must be "ClusterIP" or "LoadBalancer", got "NodePort"'
+  - it: fails on an unknown traffic policy
+    template: templates/openobserve-statefulset.yaml
+    set:
+      statusPageDomains.enabled: true
+      statusPageDomains.target: domains.example.com
+      statusPageDomains.service.type: LoadBalancer
+      statusPageDomains.service.externalTrafficPolicy: local
+    asserts:
+      - failedTemplate:
+          errorPattern: 'statusPageDomains.service.externalTrafficPolicy must be "Local" or "Cluster", got "local"'
 
   # --- settings ---
   - it: joins the lists with commas and renders proxy protocol

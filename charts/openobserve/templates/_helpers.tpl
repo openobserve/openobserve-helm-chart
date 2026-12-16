@@ -277,7 +277,7 @@ Usage: {{- $spd := include "openobserve.statusPageDomainsCfg" . | fromJson }}
   "allowOrgs" (list)
   "denyOrgs" (list)
   "epoch" 1
-  "service" (dict "annotations" (dict) "httpsPort" 443 "httpPort" 80)
+  "service" (dict "type" "ClusterIP" "externalTrafficPolicy" "Local" "loadBalancerSourceRanges" (list) "annotations" (dict) "httpsPort" 443 "httpPort" 80)
   "preStopSeconds" 30
 -}}
 {{- $c := mustMergeOverwrite $defaults (deepCopy (.Values.statusPageDomains | default dict)) -}}
@@ -355,6 +355,12 @@ Usage: {{- include "openobserve.statusPageDomainsValidate" (dict "cfg" $spd "Val
 {{- end -}}
 {{- if eq (int64 $c.service.httpsPort) (int64 $c.service.httpPort) -}}
 {{- fail (printf "statusPageDomains.service.httpsPort and statusPageDomains.service.httpPort are both %d: the Service needs two different ports." (int64 $c.service.httpsPort)) -}}
+{{- end -}}
+{{- if not (has $c.service.type (list "ClusterIP" "LoadBalancer")) -}}
+{{- fail (printf "statusPageDomains.service.type must be \"ClusterIP\" or \"LoadBalancer\", got %q." (toString $c.service.type)) -}}
+{{- end -}}
+{{- if not (has $c.service.externalTrafficPolicy (list "Local" "Cluster")) -}}
+{{- fail (printf "statusPageDomains.service.externalTrafficPolicy must be \"Local\" or \"Cluster\", got %q." (toString $c.service.externalTrafficPolicy)) -}}
 {{- end -}}
 {{- /* 3600 seconds is the longest a cloud load balancer keeps a target it is removing. More than that only leaves pods in Terminating. */ -}}
 {{- $p := $c.preStopSeconds -}}

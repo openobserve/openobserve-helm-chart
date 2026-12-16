@@ -695,8 +695,8 @@ statusPageDomains:
   # a values file cannot hold a number that large exactly.
   epoch: 1
   service:
-    # A ClusterIP Service for the listener. The chart creates no load balancer: make your own and
-    # attach it to this Service. The load balancer must:
+    # The Service of the listener, for ports 443 and 80. Whatever load balancer is in front of
+    # it must:
     #
     # - be reachable from the internet on 443 and 80, at the address `target` and `*.<target>`
     #   resolve to.
@@ -705,13 +705,39 @@ statusPageDomains:
     # - show the listener the visitor's address, which the listener limits connections by:
     #   either keep the client address, or send PROXY protocol and set proxyProtocol above.
     # - check health over HTTP on the health port, path /healthz, of each pod. This Service
-    #   does not publish that port.
+    #   does not publish that port, so only a load balancer with IP targets can reach it.
     #
-    # Example, AWS with the AWS Load Balancer Controller: an internet-facing NLB made outside
-    # the chart, one TCP target group per port with target type ip, each bound to this Service
-    # with a TargetGroupBinding (serviceRef: this Service's name and port 443 or 80). Turn on
-    # client IP preservation on the target groups, or PROXY protocol v2 with
+    # `ClusterIP`: the chart creates no load balancer; make your own and attach it to this
+    # Service. Example, AWS with the AWS Load Balancer Controller: an internet-facing NLB made
+    # outside the chart, one TCP target group per port with target type ip, each bound to this
+    # Service with a TargetGroupBinding (serviceRef: this Service's name and port 443 or 80).
+    # Turn on client IP preservation on the target groups, or PROXY protocol v2 with
     # proxyProtocol.enabled: true and proxyProtocol.trustedCidrs set to the VPC range.
+    #
+    # `LoadBalancer`: this Service is the load balancer; the cloud's controller provisions it
+    # from `annotations`. Point `target` and `*.<target>` at its address. Examples, AWS:
+    #
+    # - AWS Load Balancer Controller, IP targets (the health check reaches the listener):
+    #     service.beta.kubernetes.io/aws-load-balancer-type: external
+    #     service.beta.kubernetes.io/aws-load-balancer-nlb-target-type: ip
+    #     service.beta.kubernetes.io/aws-load-balancer-scheme: internet-facing
+    #     service.beta.kubernetes.io/aws-load-balancer-target-group-attributes: preserve_client_ip.enabled=true
+    #     service.beta.kubernetes.io/aws-load-balancer-healthcheck-protocol: HTTP
+    #     service.beta.kubernetes.io/aws-load-balancer-healthcheck-port: "5089"
+    #     service.beta.kubernetes.io/aws-load-balancer-healthcheck-path: /healthz
+    # - Kubernetes' built-in AWS controller, instance targets (checks the node only, see the
+    #   README's Health checks):
+    #     service.beta.kubernetes.io/aws-load-balancer-type: nlb
+    #
+    # Changing the type of a running release keeps the Service, but a new load balancer gets a
+    # new address, and `target` and `*.<target>` must follow it.
+    type: ClusterIP # ClusterIP or LoadBalancer
+    # LoadBalancer only. `Local` keeps the visitor's address on node-routed traffic, which the
+    # listener needs unless PROXY protocol is on; `Cluster` hides it behind a node's address.
+    externalTrafficPolicy: Local
+    # LoadBalancer only. Source CIDRs allowed to reach the load balancer; empty allows all.
+    # Leave it empty for public status pages: the CA and every visitor must get through.
+    loadBalancerSourceRanges: []
     annotations: {}
     # Ports of the Service, 1 to 65535 and different from each other.
     httpsPort: 443
