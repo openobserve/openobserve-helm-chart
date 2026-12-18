@@ -1,0 +1,45 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "o2-k8s-operator.configMapName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "o2-k8s-operator.labels" . | nindent 4 }}
+data:
+  {{- with .Values.config }}
+  ALERT_CONTROLLER_CONCURRENCY: {{ .concurrency.alert | quote }}
+  TEMPLATE_CONTROLLER_CONCURRENCY: {{ .concurrency.template | quote }}
+  DESTINATION_CONTROLLER_CONCURRENCY: {{ .concurrency.destination | quote }}
+  PIPELINE_CONTROLLER_CONCURRENCY: {{ .concurrency.pipeline | quote }}
+  FUNCTION_CONTROLLER_CONCURRENCY: {{ .concurrency.function | quote }}
+  CONFIG_CONTROLLER_CONCURRENCY: {{ .concurrency.config | quote }}
+  DASHBOARD_CONTROLLER_CONCURRENCY: {{ .concurrency.dashboard | quote }}
+  PROMRULE_CONTROLLER_CONCURRENCY: {{ .concurrency.promrule | quote }}
+  O2_RATE_LIMIT_RPS: {{ .rateLimit.rps | quote }}
+  O2_RATE_LIMIT_BURST: {{ .rateLimit.burst | quote }}
+  O2_HTTP_TIMEOUT: {{ .http.timeout | quote }}
+  O2_MAX_CONNS_PER_HOST: {{ .http.maxConnsPerHost | quote }}
+  O2_MAX_IDLE_CONNS: {{ .http.maxIdleConns | quote }}
+  O2_MAX_IDLE_CONNS_PER_HOST: {{ .http.maxIdleConnsPerHost | quote }}
+  O2_IDLE_CONN_TIMEOUT: {{ .http.idleConnTimeout | quote }}
+  O2_MAX_RESPONSE_BYTES: {{ .maxResponseBytes | int64 | toString | quote }}
+  RECONCILE_INTERVAL_SECONDS: {{ .reconcileIntervalSeconds | quote }}
+  PROMRULE_RECONCILE_INTERVAL_SECONDS: {{ .promruleReconcileIntervalSeconds | quote }}
+  O2OPERATOR_LOG_LEVEL: {{ .logLevel | quote }}
+  O2_ALLOWED_ENDPOINTS: {{ join "," .allowedEndpoints | quote }}
+  O2_ALLOW_ANY_ENDPOINT: {{ .allowAnyEndpoint | toString | quote }}
+  O2_ALLOW_INSECURE_ENDPOINTS: {{ .allowInsecureEndpoints | toString | quote }}
+  O2_PROMRULE_CROSS_NAMESPACE_BINDINGS: {{ join "," .promruleCrossNamespaceBindings | quote }}
+  {{- if .clusterName }}
+  CLUSTER_NAME: {{ .clusterName | quote }}
+  {{- end }}
+  {{- if .skipStreamValidation }}
+  SKIP_STREAM_VALIDATION: "true"
+  {{- end }}
+  {{- if .skipApiValidation }}
+  SKIP_API_VALIDATION: "true"
+  {{- end }}
+  {{- range $k, $v := .extraEnv }}
+  {{ $k }}: {{ $v | toString | quote }}
+  {{- end }}
+  {{- end }}

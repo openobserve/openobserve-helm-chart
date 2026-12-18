@@ -1,0 +1,203 @@
+{{- $fullname := include "o2-k8s-operator.fullname" . -}}
+{{- $sa := include "o2-k8s-operator.serviceAccountName" . -}}
+# Rules must equal o2-k8s-operator's manifests/02-rbac.yaml; tests/rbac_test.yaml and its scripts/chart-parity.sh check it.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $fullname }}
+  labels:
+    {{- include "o2-k8s-operator.labels" . | nindent 4 }}
+rules:
+# Every controller watches its kind; webhooks list alerts, pipelines and destinations; Update adds and removes finalizers
+- apiGroups:
+  - openobserve.ai
+  resources:
+  - configs
+  - alerts
+  - alerttemplates
+  - dashboards
+  - destinations
+  - functions
+  - pipelines
+  - prometheusrulebindings
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+# r.Status().Update in every controller
+- apiGroups:
+  - openobserve.ai
+  resources:
+  - configs/status
+  - alerts/status
+  - alerttemplates/status
+  - dashboards/status
+  - destinations/status
+  - functions/status
+  - pipelines/status
+  - prometheusrulebindings/status
+  verbs:
+  - update
+# Finalizer changes where the OwnerReferencesPermissionEnforcement admission plugin is on
+- apiGroups:
+  - openobserve.ai
+  resources:
+  - configs/finalizers
+  - alerts/finalizers
+  - alerttemplates/finalizers
+  - dashboards/finalizers
+  - destinations/finalizers
+  - functions/finalizers
+  - pipelines/finalizers
+  - prometheusrulebindings/finalizers
+  verbs:
+  - update
+# cmd/operator clusterID reads kube-system's UID when CLUSTER_NAME is unset
+- apiGroups:
+  - ""
+  resources:
+  - namespaces
+  resourceNames:
+  - kube-system
+  verbs:
+  - get
+# PrometheusRuleBinding namespacesInScope: APIReader.List of namespaces matching spec.namespaceSelector
+- apiGroups:
+  - ""
+  resources:
+  - namespaces
+  verbs:
+  - list
+# PrometheusRuleBinding controller: Watches and APIReader.List of PrometheusRules; never written
+- apiGroups:
+  - monitoring.coreos.com
+  resources:
+  - prometheusrules
+  verbs:
+  - get
+  - list
+  - watch
+# Event recorders (pipeline and PrometheusRuleBinding controllers) write core/v1 Events
+- apiGroups:
+  - ""
+  resources:
+  - events
+  verbs:
+  - create
+  - patch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $fullname }}
+  labels:
+    {{- include "o2-k8s-operator.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $fullname }}
+subjects:
+- kind: ServiceAccount
+  name: {{ $sa }}
+  namespace: {{ .Release.Namespace }}
+{{- if .Values.rbac.secretsClusterWide }}
+---
+# pkg/configref reads a Config's credentials and CA Secret by name (never cached)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $fullname }}-secrets
+  labels:
+    {{- include "o2-k8s-operator.labels" . | nindent 4 }}
+rules:
+- apiGroups:
+  - ""
+  resources:
+  - secrets
+  verbs:
+  - get
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $fullname }}-secrets
+  labels:
+    {{- include "o2-k8s-operator.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $fullname }}-secrets
+subjects:
+- kind: ServiceAccount
+  name: {{ $sa }}
+  namespace: {{ .Release.Namespace }}
+{{- else }}
+{{- range .Values.rbac.secretNamespaces }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $fullname }}-secrets
+  namespace: {{ . }}
+  labels:
+    {{- include "o2-k8s-operator.labels" $ | nindent 4 }}
+rules:
+- apiGroups:
+  - ""
+  resources:
+  - secrets
+  verbs:
+  - get
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $fullname }}-secrets
+  namespace: {{ . }}
+  labels:
+    {{- include "o2-k8s-operator.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $fullname }}-secrets
+subjects:
+- kind: ServiceAccount
+  name: {{ $sa }}
+  namespace: {{ $.Release.Namespace }}
+{{- end }}
+{{- end }}
+---
+# controller-runtime's default "leases" lock (get, create, update) in the release namespace
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $fullname }}-leader-election
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "o2-k8s-operator.labels" . | nindent 4 }}
+rules:
+- apiGroups:
+  - coordination.k8s.io
+  resources:
+  - leases
+  verbs:
+  - get
+  - create
+  - update
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $fullname }}-leader-election
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "o2-k8s-operator.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $fullname }}-leader-election
+subjects:
+- kind: ServiceAccount
+  name: {{ $sa }}
+  namespace: {{ .Release.Namespace }}

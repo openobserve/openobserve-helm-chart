@@ -1,0 +1,333 @@
+suite: admission webhook and its certificate
+templates:
+  - templates/webhook.yaml
+  - templates/services.yaml
+release:
+  name: o2-k8s-operator
+  namespace: o2-system
+tests:
+  - it: registers the seven webhooks of manifests/04-webhook.yaml
+    template: templates/webhook.yaml
+    documentSelector:
+      path: kind
+      value: ValidatingWebhookConfiguration
+    asserts:
+      - equal:
+          path: metadata.name
+          value: o2-k8s-operator-validating-webhook
+      - lengthEqual:
+          path: webhooks
+          count: 7
+      - equal:
+          path: webhooks[0].name
+          value: validate.alerts.openobserve.ai
+      - equal:
+          path: webhooks[0].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobservealert
+      - equal:
+          path: webhooks[0].rules
+          value:
+            - apiGroups: [openobserve.ai]
+              apiVersions: [v1alpha1]
+              resources: [alerts]
+              operations: [CREATE, UPDATE, DELETE]
+      - equal:
+          path: webhooks[1].name
+          value: validate.pipelines.openobserve.ai
+      - equal:
+          path: webhooks[1].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobservepipeline
+      - equal:
+          path: webhooks[1].rules
+          value:
+            - apiGroups: [openobserve.ai]
+              apiVersions: [v1alpha1]
+              resources: [pipelines]
+              operations: [CREATE, UPDATE, DELETE]
+      - equal:
+          path: webhooks[2].name
+          value: validate.configs.openobserve.ai
+      - equal:
+          path: webhooks[2].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-config
+      - equal:
+          path: webhooks[2].rules
+          value:
+            - apiGroups: [openobserve.ai]
+              apiVersions: [v1alpha1]
+              resources: [configs]
+              operations: [CREATE, UPDATE, DELETE]
+      - equal:
+          path: webhooks[3].name
+          value: validate.functions.openobserve.ai
+      - equal:
+          path: webhooks[3].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobservefunction
+      - equal:
+          path: webhooks[3].rules
+          value:
+            - apiGroups: [openobserve.ai]
+              apiVersions: [v1alpha1]
+              resources: [functions]
+              operations: [CREATE, UPDATE, DELETE]
+      - equal:
+          path: webhooks[4].name
+          value: validate.alerttemplates.openobserve.ai
+      - equal:
+          path: webhooks[4].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobservealerttemplate
+      - equal:
+          path: webhooks[4].rules
+          value:
+            - apiGroups: [openobserve.ai]
+              apiVersions: [v1alpha1]
+              resources: [alerttemplates]
+              operations: [CREATE, UPDATE, DELETE]
+      - equal:
+          path: webhooks[5].name
+          value: validate.destinations.openobserve.ai
+      - equal:
+          path: webhooks[5].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobservedestination
+      - equal:
+          path: webhooks[5].rules
+          value:
+            - apiGroups: [openobserve.ai]
+              apiVersions: [v1alpha1]
+              resources: [destinations]
+              operations: [CREATE, UPDATE, DELETE]
+      - equal:
+          path: webhooks[6].name
+          value: validate.dashboards.openobserve.ai
+      - equal:
+          path: webhooks[6].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobservedashboard
+      - equal:
+          path: webhooks[6].rules
+          value:
+            - apiGroups: [openobserve.ai]
+              apiVersions: [v1alpha1]
+              resources: [dashboards]
+              operations: [CREATE, UPDATE, DELETE]
+      - equal:
+          path: webhooks[*].failurePolicy
+          value: Fail
+      - equal:
+          path: webhooks[*].timeoutSeconds
+          value: 10
+      - equal:
+          path: webhooks[*].sideEffects
+          value: None
+      - equal:
+          path: webhooks[*].admissionReviewVersions
+          value: [v1, v1beta1]
+  - it: points every webhook at the webhook Service in the release namespace
+    template: templates/webhook.yaml
+    documentSelector:
+      path: kind
+      value: ValidatingWebhookConfiguration
+    asserts:
+      - equal:
+          path: webhooks[*].clientConfig.service.name
+          value: o2-k8s-operator-webhook
+      - equal:
+          path: webhooks[*].clientConfig.service.namespace
+          value: o2-system
+  - it: honours failurePolicy and timeoutSeconds
+    template: templates/webhook.yaml
+    set:
+      webhook.failurePolicy: Ignore
+      webhook.timeoutSeconds: 5
+    documentSelector:
+      path: kind
+      value: ValidatingWebhookConfiguration
+    asserts:
+      - equal:
+          path: webhooks[3].failurePolicy
+          value: Ignore
+      - equal:
+          path: webhooks[3].timeoutSeconds
+          value: 5
+  - it: generates a CA and a serving certificate on a first install
+    template: templates/webhook.yaml
+    documentSelector:
+      path: kind
+      value: Secret
+    asserts:
+      - isKind:
+          of: Secret
+      - equal:
+          path: metadata.name
+          value: o2-k8s-operator-webhook-cert
+      - equal:
+          path: type
+          value: kubernetes.io/tls
+      - matchRegex:
+          path: data["ca.crt"]
+          pattern: ^LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0t
+      - matchRegex:
+          path: data["tls.crt"]
+          pattern: ^LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0t
+      - matchRegex:
+          path: data["tls.key"]
+          pattern: ^LS0tLS1CRUdJTiBSU0EgUFJJVkFURSBLRVktLS0tL
+  - it: sets a PEM caBundle on every webhook on a first install
+    template: templates/webhook.yaml
+    documentSelector:
+      path: kind
+      value: ValidatingWebhookConfiguration
+    asserts:
+      - matchRegex:
+          path: webhooks[*].clientConfig.caBundle
+          pattern: ^LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0t
+      - notExists:
+          path: metadata.annotations
+  - it: reuses the Secret in the cluster on upgrade, and caBundle equals its CA
+    template: templates/webhook.yaml
+    kubernetesProvider: &existingCert
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret # test fixture gitleaks:allow
+          metadata:
+            name: o2-k8s-operator-webhook-cert
+            namespace: o2-system
+          data:
+            ca.crt: c3RvcmVkLWNh # stored-ca
+            tls.crt: c3RvcmVkLWNydA== # stored-crt
+            tls.key: c3RvcmVkLWtleQ== # stored-key, not a key gitleaks:allow
+    asserts:
+      - equal:
+          path: data
+          value:
+            ca.crt: c3RvcmVkLWNh
+            tls.crt: c3RvcmVkLWNydA==
+            tls.key: c3RvcmVkLWtleQ== # gitleaks:allow
+        documentSelector:
+          path: kind
+          value: Secret
+      - equal:
+          path: webhooks[*].clientConfig.caBundle
+          value: c3RvcmVkLWNh
+        documentSelector:
+          path: kind
+          value: ValidatingWebhookConfiguration
+  - it: generates a new pair when the Secret in the cluster has no CA
+    template: templates/webhook.yaml
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret # test fixture gitleaks:allow
+          metadata:
+            name: o2-k8s-operator-webhook-cert
+            namespace: o2-system
+          data:
+            tls.crt: c3RvcmVkLWNydA==
+            tls.key: c3RvcmVkLWtleQ== # gitleaks:allow
+    documentSelector:
+      path: kind
+      value: Secret
+    asserts:
+      - matchRegex:
+          path: data["ca.crt"]
+          pattern: ^LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0t
+      - notEqual:
+          path: data["tls.crt"]
+          value: c3RvcmVkLWNydA==
+  - it: uses cert-manager instead of a generated Secret
+    template: templates/webhook.yaml
+    set:
+      webhook.certManager.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 3
+      - containsDocument:
+          kind: Issuer
+          apiVersion: cert-manager.io/v1
+          name: o2-k8s-operator-selfsigned-issuer
+          namespace: o2-system
+          any: true
+      - equal:
+          path: spec
+          value:
+            secretName: o2-k8s-operator-webhook-cert
+            dnsNames:
+              - o2-k8s-operator-webhook.o2-system.svc
+              - o2-k8s-operator-webhook.o2-system.svc.cluster.local
+            issuerRef:
+              kind: Issuer
+              name: o2-k8s-operator-selfsigned-issuer
+        documentSelector:
+          path: kind
+          value: Certificate
+      - equal:
+          path: metadata.annotations["cert-manager.io/inject-ca-from"]
+          value: o2-system/o2-k8s-operator-webhook-cert
+        documentSelector:
+          path: kind
+          value: ValidatingWebhookConfiguration
+      - notExists:
+          path: webhooks[0].clientConfig.caBundle
+        documentSelector:
+          path: kind
+          value: ValidatingWebhookConfiguration
+  - it: uses issuerRef instead of the self-signed Issuer
+    template: templates/webhook.yaml
+    set:
+      webhook.certManager.enabled: true
+      webhook.certManager.issuerRef:
+        kind: ClusterIssuer
+        name: corp-ca
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: spec.issuerRef
+          value:
+            kind: ClusterIssuer
+            name: corp-ca
+        documentSelector:
+          path: kind
+          value: Certificate
+  - it: renders nothing with webhook.enabled false
+    template: templates/webhook.yaml
+    set:
+      webhook.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: renders no webhook Service with webhook.enabled false
+    template: templates/services.yaml
+    set:
+      webhook.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: metadata.name
+          value: o2-k8s-operator-metrics
+  - it: names the webhook Service and targets the webhook port
+    template: templates/services.yaml
+    documentIndex: 1
+    asserts:
+      - equal:
+          path: metadata.name
+          value: o2-k8s-operator-webhook
+      - equal:
+          path: spec.ports
+          value:
+            - name: webhook
+              port: 443
+              protocol: TCP
+              targetPort: webhook-server

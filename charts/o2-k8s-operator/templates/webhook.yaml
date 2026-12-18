@@ -1,0 +1,118 @@
+{{- if .Values.webhook.enabled }}
+{{- $fullname := include "o2-k8s-operator.fullname" . -}}
+{{- $svc := include "o2-k8s-operator.webhookServiceName" . -}}
+{{- $certName := include "o2-k8s-operator.webhookCertName" . -}}
+{{- $caBundle := "" -}}
+{{- if not .Values.webhook.certManager.enabled }}
+{{- $tlsCrt := "" -}}
+{{- $tlsKey := "" -}}
+{{- $existing := lookup "v1" "Secret" .Release.Namespace $certName -}}
+{{- if and $existing (index ($existing.data | default dict) "ca.crt") (index ($existing.data | default dict) "tls.crt") (index ($existing.data | default dict) "tls.key") }}
+{{- /* Reuse the Secret in the cluster so an upgrade does not rotate the certificate or its CA. */ -}}
+{{- $caBundle = index $existing.data "ca.crt" -}}
+{{- $tlsCrt = index $existing.data "tls.crt" -}}
+{{- $tlsKey = index $existing.data "tls.key" -}}
+{{- else }}
+{{- $days := int .Values.webhook.certValidityDays -}}
+{{- $ca := genCA (printf "%s-webhook-ca" $fullname) $days -}}
+{{- $dns := list $svc (printf "%s.%s" $svc .Release.Namespace) (printf "%s.%s.svc" $svc .Release.Namespace) (printf "%s.%s.svc.cluster.local" $svc .Release.Namespace) -}}
+{{- $cert := genSignedCert (printf "%s.%s.svc" $svc .Release.Namespace) nil $dns $days $ca -}}
+{{- $caBundle = $ca.Cert | b64enc -}}
+{{- $tlsCrt = $cert.Cert | b64enc -}}
+{{- $tlsKey = $cert.Key | b64enc -}}
+{{- end }}
+apiVersion: v1
+kind: Secret
+type: kubernetes.io/tls
+metadata:
+  name: {{ $certName }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "o2-k8s-operator.labels" . | nindent 4 }}
+data:
+  ca.crt: {{ $caBundle }}
+  tls.crt: {{ $tlsCrt }}
+  tls.key: {{ $tlsKey }}
+---
+{{- else }}
+{{- if not .Values.webhook.certManager.issuerRef }}
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ $fullname }}-selfsigned-issuer
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "o2-k8s-operator.labels" . | nindent 4 }}
+spec:
+  selfSigned: {}
+---
+{{- end }}
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $certName }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "o2-k8s-operator.labels" . | nindent 4 }}
+spec:
+  secretName: {{ $certName }}
+  dnsNames:
+  - {{ $svc }}.{{ .Release.Namespace }}.svc
+  - {{ $svc }}.{{ .Release.Namespace }}.svc.cluster.local
+  issuerRef:
+    {{- with .Values.webhook.certManager.issuerRef }}
+    {{- toYaml . | nindent 4 }}
+    {{- else }}
+    kind: Issuer
+    name: {{ $fullname }}-selfsigned-issuer
+    {{- end }}
+---
+{{- end }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: {{ $fullname }}-validating-webhook
+  labels:
+    {{- include "o2-k8s-operator.labels" . | nindent 4 }}
+  {{- if .Values.webhook.certManager.enabled }}
+  annotations:
+    cert-manager.io/inject-ca-from: {{ .Release.Namespace }}/{{ $certName }}
+  {{- end }}
+webhooks:
+{{- $hooks := list
+  (list "alerts" "openobservealert")
+  (list "pipelines" "openobservepipeline")
+  (list "configs" "config")
+  (list "functions" "openobservefunction")
+  (list "alerttemplates" "openobservealerttemplate")
+  (list "destinations" "openobservedestination")
+  (list "dashboards" "openobservedashboard") }}
+{{- range $hooks }}
+- name: validate.{{ index . 0 }}.openobserve.ai
+  clientConfig:
+    service:
+      name: {{ $svc }}
+      namespace: {{ $.Release.Namespace }}
+      path: /validate-openobserve-ai-v1alpha1-{{ index . 1 }}
+    {{- if $caBundle }}
+    caBundle: {{ $caBundle }}
+    {{- end }}
+  rules:
+  - apiGroups:
+    - openobserve.ai
+    apiVersions:
+    - v1alpha1
+    resources:
+    - {{ index . 0 }}
+    operations:
+    - CREATE
+    - UPDATE
+    - DELETE
+  admissionReviewVersions:
+  - v1
+  - v1beta1
+  sideEffects: None
+  failurePolicy: {{ $.Values.webhook.failurePolicy }}
+  timeoutSeconds: {{ $.Values.webhook.timeoutSeconds }}
+{{- end }}
+{{- end }}

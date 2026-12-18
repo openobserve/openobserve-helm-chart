@@ -1,0 +1,75 @@
+suite: every namespaced object is in the release namespace
+release:
+  name: o2-k8s-operator
+  namespace: o2-system
+set:
+  rbac.secretsClusterWide: true
+tests:
+  - it: puts the ServiceAccount, ConfigMap, Deployment, Services and PDB in the release namespace
+    templates:
+      - templates/serviceaccount.yaml
+      - templates/configmap.yaml
+      - templates/deployment.yaml
+      - templates/services.yaml
+      - templates/pdb.yaml
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: o2-system
+  - it: puts the leader-election Role and RoleBinding in the release namespace
+    template: templates/rbac.yaml
+    documentSelector:
+      path: metadata.name
+      value: o2-k8s-operator-leader-election
+      matchMany: true
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: o2-system
+  - it: binds the ServiceAccount of the release namespace
+    template: templates/rbac.yaml
+    documentSelector:
+      path: kind
+      value: ClusterRoleBinding
+      matchMany: true
+    asserts:
+      - equal:
+          path: subjects[0]
+          value:
+            kind: ServiceAccount
+            name: o2-k8s-operator
+            namespace: o2-system
+  - it: puts the generated webhook Secret in the release namespace
+    template: templates/webhook.yaml
+    documentSelector:
+      path: kind
+      value: Secret
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: o2-system
+  - it: puts the cert-manager Issuer and Certificate in the release namespace
+    template: templates/webhook.yaml
+    set:
+      webhook.certManager.enabled: true
+    documentSelector:
+      path: apiVersion
+      value: cert-manager.io/v1
+      matchMany: true
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: o2-system
+  - it: never hardcodes the manifests' o2operator namespace
+    templates:
+      - templates/serviceaccount.yaml
+      - templates/configmap.yaml
+      - templates/deployment.yaml
+      - templates/services.yaml
+      - templates/pdb.yaml
+    release:
+      namespace: team-observability
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: team-observability

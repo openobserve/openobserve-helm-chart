@@ -1,0 +1,49 @@
+suite: values.schema.json rejects bad values
+templates:
+  - templates/configmap.yaml
+tests:
+  - it: rejects an unknown top-level key
+    set:
+      notAValue: 1
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional properties 'notAValue' not allowed"
+  - it: rejects allowedEndpoints given as a string
+    set:
+      config.allowedEndpoints: https://a.example.com
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/allowedEndpoints': got string, want array"
+  - it: rejects an allowedEndpoints entry that is not an http(s) URL
+    set:
+      config.allowedEndpoints: [openobserve.example.com]
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/allowedEndpoints/0': 'openobserve.example.com' does not match pattern"
+  - it: rejects an unknown image.pullPolicy
+    set:
+      image.pullPolicy: Sometimes
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/image/pullPolicy': value must be one of"
+  - it: rejects a digest without sha256
+    set:
+      image.digest: latest
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/image/digest': 'latest' does not match pattern"
+  - it: rejects an unknown key under config
+    set:
+      config.allowedEndpoint: [https://a.example.com]
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config': additional properties 'allowedEndpoint' not allowed"
+  - it: rejects a webhook failurePolicy other than Fail or Ignore
+    set:
+      webhook.failurePolicy: Retry
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/webhook/failurePolicy': value must be one of 'Fail', 'Ignore'"
+  - it: accepts the defaults
+    asserts:
+      - notFailedTemplate: {}

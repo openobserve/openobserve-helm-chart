@@ -1,0 +1,71 @@
+suite: operator settings ConfigMap
+templates:
+  - templates/configmap.yaml
+release:
+  name: o2-k8s-operator
+  namespace: o2-system
+tests:
+  - it: ships the secure defaults
+    asserts:
+      - equal:
+          path: metadata.name
+          value: o2-k8s-operator-config
+      - isSubset:
+          path: data
+          content:
+            O2_ALLOWED_ENDPOINTS: ""
+            O2_ALLOW_ANY_ENDPOINT: "false"
+            O2_ALLOW_INSECURE_ENDPOINTS: "false"
+            O2_PROMRULE_CROSS_NAMESPACE_BINDINGS: ""
+            O2_MAX_RESPONSE_BYTES: "67108864"
+            O2OPERATOR_LOG_LEVEL: info
+            O2_RATE_LIMIT_RPS: "10"
+            O2_RATE_LIMIT_BURST: "20"
+            O2_HTTP_TIMEOUT: 30s
+            ALERT_CONTROLLER_CONCURRENCY: "1"
+            PROMRULE_CONTROLLER_CONCURRENCY: "1"
+            RECONCILE_INTERVAL_SECONDS: "60"
+            PROMRULE_RECONCILE_INTERVAL_SECONDS: "60"
+      - notExists:
+          path: data.CLUSTER_NAME
+      - notExists:
+          path: data.SKIP_STREAM_VALIDATION
+      - notExists:
+          path: data.SKIP_API_VALIDATION
+  - it: writes the endpoint policy and the other settings from values
+    set:
+      config.allowedEndpoints:
+        - https://a.example.com
+        - http://b.example.svc:5080
+      config.allowAnyEndpoint: true
+      config.allowInsecureEndpoints: true
+      config.promruleCrossNamespaceBindings: [monitoring, platform]
+      config.maxResponseBytes: 1048576
+      config.logLevel: debug2
+      config.concurrency.dashboard: 4
+      config.rateLimit.rps: 2.5
+      config.http.timeout: 1m
+      config.clusterName: prod-eu
+      config.skipStreamValidation: true
+      config.skipApiValidation: true
+      config.extraEnv:
+        FOO: bar
+        RETRIES: 3
+    asserts:
+      - isSubset:
+          path: data
+          content:
+            O2_ALLOWED_ENDPOINTS: https://a.example.com,http://b.example.svc:5080
+            O2_ALLOW_ANY_ENDPOINT: "true"
+            O2_ALLOW_INSECURE_ENDPOINTS: "true"
+            O2_PROMRULE_CROSS_NAMESPACE_BINDINGS: monitoring,platform
+            O2_MAX_RESPONSE_BYTES: "1048576"
+            O2OPERATOR_LOG_LEVEL: debug2
+            DASHBOARD_CONTROLLER_CONCURRENCY: "4"
+            O2_RATE_LIMIT_RPS: "2.5"
+            O2_HTTP_TIMEOUT: 1m
+            CLUSTER_NAME: prod-eu
+            SKIP_STREAM_VALIDATION: "true"
+            SKIP_API_VALIDATION: "true"
+            FOO: bar
+            RETRIES: "3"

@@ -1,0 +1,120 @@
+suite: RBAC
+templates:
+  - templates/rbac.yaml
+release:
+  name: o2-k8s-operator
+  namespace: o2-system
+tests:
+  - it: gives the main ClusterRole exactly the rules of manifests/02-rbac.yaml
+    documentIndex: 0
+    asserts:
+      - isKind:
+          of: ClusterRole
+      - equal:
+          path: rules
+          value:
+            - apiGroups: [openobserve.ai]
+              resources: [configs, alerts, alerttemplates, dashboards, destinations, functions, pipelines, prometheusrulebindings]
+              verbs: [get, list, watch, update]
+            - apiGroups: [openobserve.ai]
+              resources: [configs/status, alerts/status, alerttemplates/status, dashboards/status, destinations/status, functions/status, pipelines/status, prometheusrulebindings/status]
+              verbs: [update]
+            - apiGroups: [openobserve.ai]
+              resources: [configs/finalizers, alerts/finalizers, alerttemplates/finalizers, dashboards/finalizers, destinations/finalizers, functions/finalizers, pipelines/finalizers, prometheusrulebindings/finalizers]
+              verbs: [update]
+            - apiGroups: [""]
+              resources: [namespaces]
+              resourceNames: [kube-system]
+              verbs: [get]
+            - apiGroups: [""]
+              resources: [namespaces]
+              verbs: [list]
+            - apiGroups: [monitoring.coreos.com]
+              resources: [prometheusrules]
+              verbs: [get, list, watch]
+            - apiGroups: [""]
+              resources: [events]
+              verbs: [create, patch]
+  - it: keeps secrets out of the main ClusterRole
+    documentIndex: 0
+    asserts:
+      - notContains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: [secrets]
+            verbs: [get]
+  - it: grants get on Secrets cluster-wide by default
+    asserts:
+      - containsDocument:
+          kind: ClusterRole
+          apiVersion: rbac.authorization.k8s.io/v1
+          name: o2-k8s-operator-secrets
+          any: true
+      - containsDocument:
+          kind: ClusterRoleBinding
+          apiVersion: rbac.authorization.k8s.io/v1
+          name: o2-k8s-operator-secrets
+          any: true
+      - equal:
+          path: rules
+          value:
+            - apiGroups: [""]
+              resources: [secrets]
+              verbs: [get]
+        documentIndex: 2
+  - it: renders no Secret access with secretsClusterWide false and no namespaces
+    set:
+      rbac.secretsClusterWide: false
+    asserts:
+      - hasDocuments:
+          count: 4
+      - notContains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: [secrets]
+            verbs: [get]
+  - it: renders a Role and RoleBinding per listed namespace with secretsClusterWide false
+    set:
+      rbac.secretsClusterWide: false
+      rbac.secretNamespaces: [team-a, team-b]
+    asserts:
+      - hasDocuments:
+          count: 8
+      - containsDocument:
+          kind: Role
+          apiVersion: rbac.authorization.k8s.io/v1
+          name: o2-k8s-operator-secrets
+          namespace: team-a
+          any: true
+      - containsDocument:
+          kind: RoleBinding
+          apiVersion: rbac.authorization.k8s.io/v1
+          name: o2-k8s-operator-secrets
+          namespace: team-b
+          any: true
+      - equal:
+          path: subjects[0].namespace
+          value: o2-system
+        documentSelector:
+          path: kind
+          value: RoleBinding
+          matchMany: true
+  - it: ignores secretNamespaces while Secret access is cluster-wide
+    set:
+      rbac.secretNamespaces: [team-a]
+    asserts:
+      - hasDocuments:
+          count: 6
+  - it: limits the leader-election Role to leases
+    documentSelector:
+      path: kind
+      value: Role
+    asserts:
+      - equal:
+          path: rules
+          value:
+            - apiGroups: [coordination.k8s.io]
+              resources: [leases]
+              verbs: [get, create, update]

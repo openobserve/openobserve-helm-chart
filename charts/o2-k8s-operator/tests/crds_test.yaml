@@ -1,0 +1,53 @@
+suite: CRDs
+templates:
+  - templates/crds/o2alerts.yaml
+  - templates/crds/o2alerttemplates.yaml
+  - templates/crds/o2configs.yaml
+  - templates/crds/o2dashboards.yaml
+  - templates/crds/o2destinations.yaml
+  - templates/crds/o2functions.yaml
+  - templates/crds/o2pipelines.yaml
+  - templates/crds/o2prometheusrulebindings.yaml
+release:
+  name: o2-k8s-operator
+  namespace: o2-system
+tests:
+  - it: renders the eight openobserve.ai CRDs, kept on uninstall
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: CustomResourceDefinition
+      - equal:
+          path: spec.group
+          value: openobserve.ai
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+      - equal:
+          path: metadata.labels["app.kubernetes.io/part-of"]
+          value: o2-k8s-operator
+      - equal:
+          path: spec.versions[0].name
+          value: v1alpha1
+  - it: names each CRD after its file
+    template: templates/crds/o2prometheusrulebindings.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: prometheusrulebindings.openobserve.ai
+      - equal:
+          path: spec.names.kind
+          value: PrometheusRuleBinding
+  - it: renders no CRDs with crds.install false
+    set:
+      crds.install: false
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: drops the keep annotation with crds.keep false
+    set:
+      crds.keep: false
+    asserts:
+      - notExists:
+          path: metadata.annotations
