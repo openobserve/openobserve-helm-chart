@@ -1,10 +1,10 @@
 # o2-k8s-operator Helm chart
 
 Installs the [OpenObserve Kubernetes operator](https://github.com/openobserve/o2-k8s-operator):
-the eight `openobserve.ai` CRDs, the operator Deployment, its RBAC, and the
+the nine `openobserve.ai` CRDs, the operator Deployment, its RBAC, and the
 validating admission webhook. The operator turns `Config`, `Alert`,
 `AlertTemplate`, `Destination`, `Function`, `Pipeline`, `Dashboard` and
-`PrometheusRuleBinding` resources into objects in OpenObserve.
+`PrometheusRuleBinding` and `Folder` resources into objects in OpenObserve.
 
 | | |
 |---|---|
@@ -133,7 +133,7 @@ by name (`get` only):
 | `config.promruleCrossNamespaceBindings` | `[]` | `O2_PROMRULE_CROSS_NAMESPACE_BINDINGS`: namespaces whose bindings may read other namespaces' rules (`*` for all) |
 | `config.maxResponseBytes` | `67108864` | `O2_MAX_RESPONSE_BYTES` |
 | `config.logLevel` | `info` | `O2OPERATOR_LOG_LEVEL`: `error`, `info`, `debug`, `debug2` or an integer |
-| `config.concurrency.{alert,template,destination,pipeline,function,config,dashboard,promrule}` | `1` | `*_CONTROLLER_CONCURRENCY` |
+| `config.concurrency.{alert,template,destination,pipeline,function,config,dashboard,promrule,folder}` | `1` | `*_CONTROLLER_CONCURRENCY` |
 | `config.rateLimit.rps` | `10` | `O2_RATE_LIMIT_RPS`, per OpenObserve endpoint |
 | `config.rateLimit.burst` | `20` | `O2_RATE_LIMIT_BURST` |
 | `config.http.timeout` | `30s` | `O2_HTTP_TIMEOUT` |
@@ -143,6 +143,8 @@ by name (`get` only):
 | `config.http.idleConnTimeout` | `90s` | `O2_IDLE_CONN_TIMEOUT` |
 | `config.reconcileIntervalSeconds` | `60` | `RECONCILE_INTERVAL_SECONDS` |
 | `config.promruleReconcileIntervalSeconds` | `60` | `PROMRULE_RECONCILE_INTERVAL_SECONDS` |
+| `config.resyncIntervalSeconds` | `600` | `RESYNC_INTERVAL_SECONDS`: drift correction; every synced object is written again this often, `0` turns it off |
+| `config.orgCacheTTL` | `""` | `O2_ORG_CACHE_TTL`: how long an organization lookup is reused (operator default `5m`; `"0"` turns it off) |
 | `config.clusterName` | `""` | `CLUSTER_NAME`; empty uses the `kube-system` namespace UID |
 | `config.skipStreamValidation` | `false` | `SKIP_STREAM_VALIDATION=true` |
 | `config.skipApiValidation` | `false` | `SKIP_API_VALIDATION=true` |

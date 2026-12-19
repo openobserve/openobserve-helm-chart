@@ -14,13 +14,13 @@ tests:
           path: rules
           value:
             - apiGroups: [openobserve.ai]
-              resources: [configs, alerts, alerttemplates, dashboards, destinations, functions, pipelines, prometheusrulebindings]
+              resources: [configs, alerts, alerttemplates, dashboards, destinations, functions, pipelines, prometheusrulebindings, folders]
               verbs: [get, list, watch, update]
             - apiGroups: [openobserve.ai]
-              resources: [configs/status, alerts/status, alerttemplates/status, dashboards/status, destinations/status, functions/status, pipelines/status, prometheusrulebindings/status]
+              resources: [configs/status, alerts/status, alerttemplates/status, dashboards/status, destinations/status, functions/status, pipelines/status, prometheusrulebindings/status, folders/status]
               verbs: [update]
             - apiGroups: [openobserve.ai]
-              resources: [configs/finalizers, alerts/finalizers, alerttemplates/finalizers, dashboards/finalizers, destinations/finalizers, functions/finalizers, pipelines/finalizers, prometheusrulebindings/finalizers]
+              resources: [configs/finalizers, alerts/finalizers, alerttemplates/finalizers, dashboards/finalizers, destinations/finalizers, functions/finalizers, pipelines/finalizers, prometheusrulebindings/finalizers, folders/finalizers]
               verbs: [update]
             - apiGroups: [""]
               resources: [namespaces]

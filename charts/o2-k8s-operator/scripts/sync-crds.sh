@@ -13,7 +13,7 @@ set -euo pipefail
 src="${1:?usage: $0 <operator-checkout-dir|tag>}"
 chart="$(cd "$(dirname "$0")/.." && pwd)"
 out="${OUT:-${chart}/templates/crds}"
-files=(o2alerts o2alerttemplates o2configs o2dashboards o2destinations o2functions o2pipelines o2prometheusrulebindings)
+files=(o2alerts o2alerttemplates o2configs o2dashboards o2destinations o2folders o2functions o2pipelines o2prometheusrulebindings)
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT

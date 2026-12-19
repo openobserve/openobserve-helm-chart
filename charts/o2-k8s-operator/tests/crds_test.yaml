@@ -5,6 +5,7 @@ templates:
   - templates/crds/o2configs.yaml
   - templates/crds/o2dashboards.yaml
   - templates/crds/o2destinations.yaml
+  - templates/crds/o2folders.yaml
   - templates/crds/o2functions.yaml
   - templates/crds/o2pipelines.yaml
   - templates/crds/o2prometheusrulebindings.yaml
@@ -12,7 +13,7 @@ release:
   name: o2-k8s-operator
   namespace: o2-system
 tests:
-  - it: renders the eight openobserve.ai CRDs, kept on uninstall
+  - it: renders the nine openobserve.ai CRDs, kept on uninstall
     asserts:
       - hasDocuments:
           count: 1
@@ -51,3 +52,15 @@ tests:
     asserts:
       - notExists:
           path: metadata.annotations
+  - it: renders the Folder CRD with immutable type and org
+    template: templates/crds/o2folders.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: folders.openobserve.ai
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.type.x-kubernetes-validations[0].rule
+          value: self == oldSelf
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.type.enum
+          value: [dashboards, alerts, reports, synthetics, downtimes]

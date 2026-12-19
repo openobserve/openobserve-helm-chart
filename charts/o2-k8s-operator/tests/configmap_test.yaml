@@ -26,6 +26,10 @@ tests:
             PROMRULE_CONTROLLER_CONCURRENCY: "1"
             RECONCILE_INTERVAL_SECONDS: "60"
             PROMRULE_RECONCILE_INTERVAL_SECONDS: "60"
+            FOLDER_CONTROLLER_CONCURRENCY: "1"
+            RESYNC_INTERVAL_SECONDS: "600"
+      - notExists:
+          path: data.O2_ORG_CACHE_TTL
       - notExists:
           path: data.CLUSTER_NAME
       - notExists:
@@ -48,6 +52,8 @@ tests:
       config.clusterName: prod-eu
       config.skipStreamValidation: true
       config.skipApiValidation: true
+      config.resyncIntervalSeconds: 0
+      config.orgCacheTTL: 10m
       config.extraEnv:
         FOO: bar
         RETRIES: 3
@@ -67,5 +73,7 @@ tests:
             CLUSTER_NAME: prod-eu
             SKIP_STREAM_VALIDATION: "true"
             SKIP_API_VALIDATION: "true"
+            RESYNC_INTERVAL_SECONDS: "0"
+            O2_ORG_CACHE_TTL: 10m
             FOO: bar
             RETRIES: "3"

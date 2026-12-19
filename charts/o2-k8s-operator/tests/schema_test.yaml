@@ -47,3 +47,15 @@ tests:
   - it: accepts the defaults
     asserts:
       - notFailedTemplate: {}
+  - it: rejects a negative resync interval
+    set:
+      config.resyncIntervalSeconds: -1
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/resyncIntervalSeconds'"
+  - it: rejects an org cache TTL that is not a duration
+    set:
+      config.orgCacheTTL: five minutes
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/orgCacheTTL'"

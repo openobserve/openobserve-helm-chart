@@ -15,6 +15,7 @@ data:
   CONFIG_CONTROLLER_CONCURRENCY: {{ .concurrency.config | quote }}
   DASHBOARD_CONTROLLER_CONCURRENCY: {{ .concurrency.dashboard | quote }}
   PROMRULE_CONTROLLER_CONCURRENCY: {{ .concurrency.promrule | quote }}
+  FOLDER_CONTROLLER_CONCURRENCY: {{ .concurrency.folder | quote }}
   O2_RATE_LIMIT_RPS: {{ .rateLimit.rps | quote }}
   O2_RATE_LIMIT_BURST: {{ .rateLimit.burst | quote }}
   O2_HTTP_TIMEOUT: {{ .http.timeout | quote }}
@@ -25,6 +26,10 @@ data:
   O2_MAX_RESPONSE_BYTES: {{ .maxResponseBytes | int64 | toString | quote }}
   RECONCILE_INTERVAL_SECONDS: {{ .reconcileIntervalSeconds | quote }}
   PROMRULE_RECONCILE_INTERVAL_SECONDS: {{ .promruleReconcileIntervalSeconds | quote }}
+  RESYNC_INTERVAL_SECONDS: {{ .resyncIntervalSeconds | int64 | toString | quote }}
+  {{- if .orgCacheTTL }}
+  O2_ORG_CACHE_TTL: {{ .orgCacheTTL | quote }}
+  {{- end }}
   O2OPERATOR_LOG_LEVEL: {{ .logLevel | quote }}
   O2_ALLOWED_ENDPOINTS: {{ join "," .allowedEndpoints | quote }}
   O2_ALLOW_ANY_ENDPOINT: {{ .allowAnyEndpoint | toString | quote }}

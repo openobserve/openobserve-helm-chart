@@ -6,7 +6,7 @@ release:
   name: o2-k8s-operator
   namespace: o2-system
 tests:
-  - it: registers the seven webhooks of manifests/04-webhook.yaml
+  - it: registers the eight webhooks of manifests/04-webhook.yaml
     template: templates/webhook.yaml
     documentSelector:
       path: kind
@@ -17,7 +17,7 @@ tests:
           value: o2-k8s-operator-validating-webhook
       - lengthEqual:
           path: webhooks
-          count: 7
+          count: 8
       - equal:
           path: webhooks[0].name
           value: validate.alerts.openobserve.ai
@@ -109,6 +109,19 @@ tests:
               apiVersions: [v1alpha1]
               resources: [dashboards]
               operations: [CREATE, UPDATE, DELETE]
+      - equal:
+          path: webhooks[7].name
+          value: validate.folders.openobserve.ai
+      - equal:
+          path: webhooks[7].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobservefolder
+      - equal:
+          path: webhooks[7].rules
+          value:
+            - apiGroups: [openobserve.ai]
+              apiVersions: [v1alpha1]
+              resources: [folders]
+              operations: [CREATE, UPDATE]
       - equal:
           path: webhooks[*].failurePolicy
           value: Fail

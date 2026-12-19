@@ -86,7 +86,8 @@ webhooks:
   (list "functions" "openobservefunction")
   (list "alerttemplates" "openobservealerttemplate")
   (list "destinations" "openobservedestination")
-  (list "dashboards" "openobservedashboard") }}
+  (list "dashboards" "openobservedashboard")
+  (list "folders" "openobservefolder" (list "CREATE" "UPDATE")) }}
 {{- range $hooks }}
 - name: validate.{{ index . 0 }}.openobserve.ai
   clientConfig:
@@ -105,9 +106,11 @@ webhooks:
     resources:
     - {{ index . 0 }}
     operations:
-    - CREATE
-    - UPDATE
-    - DELETE
+    {{- $ops := list "CREATE" "UPDATE" "DELETE" }}
+    {{- if gt (len .) 2 }}{{ $ops = index . 2 }}{{ end }}
+    {{- range $ops }}
+    - {{ . }}
+    {{- end }}
   admissionReviewVersions:
   - v1
   - v1beta1

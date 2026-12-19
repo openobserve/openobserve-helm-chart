@@ -20,6 +20,7 @@ rules:
   - functions
   - pipelines
   - prometheusrulebindings
+  - folders
   verbs:
   - get
   - list
@@ -37,6 +38,7 @@ rules:
   - functions/status
   - pipelines/status
   - prometheusrulebindings/status
+  - folders/status
   verbs:
   - update
 # Finalizer changes where the OwnerReferencesPermissionEnforcement admission plugin is on
@@ -51,6 +53,7 @@ rules:
   - functions/finalizers
   - pipelines/finalizers
   - prometheusrulebindings/finalizers
+  - folders/finalizers
   verbs:
   - update
 # cmd/operator clusterID reads kube-system's UID when CLUSTER_NAME is unset
