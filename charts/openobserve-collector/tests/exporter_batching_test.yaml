@@ -43,8 +43,8 @@ tests:
       - equal:
           path: spec.config.exporters["otlphttp/openobserve"].sending_queue
           value: &queue
-            sizer: requests
-            queue_size: 1000
+            sizer: items
+            queue_size: 1000000
             batch:
               flush_timeout: 5s
               min_size: 2000

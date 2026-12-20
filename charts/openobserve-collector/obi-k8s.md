@@ -290,8 +290,8 @@ exporters:
   otlphttp/gateway:
     endpoint: http://<fullname>-gateway-collector.<namespace>.svc.<clusterDomain>:4318
     sending_queue:   # copied from exporters.otlphttp/openobserve.sending_queue
-      sizer: requests
-      queue_size: 1000
+      sizer: items
+      queue_size: 1000000
       batch:
         flush_timeout: 5s
         min_size: 2000

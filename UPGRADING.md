@@ -25,8 +25,9 @@ steps. Chart versions follow [Semantic Versioning](https://semver.org/); a bump 
 
 The deprecated OpenTelemetry Collector `batch` processor is gone. Batching now happens in each
 exporter's `sending_queue.batch`, with the same sizes as before (`min_size: 2000`,
-`max_size: 5000`, `flush_timeout: 5s`, `sizer: items`). The queue's own `sizer: requests` and
-`queue_size: 1000` are now set explicitly instead of relying on upstream defaults. See the
+`max_size: 5000`, `flush_timeout: 5s`, `sizer: items`). The queue is now counted in records
+(`sizer: items`, `queue_size: 1000000`): batching happens after the queue, so the upstream
+default of 1000 requests would hold only about 100,000 log lines during an outage. See the
 [OpenTelemetry announcement](https://opentelemetry.io/blog/2026/collector-batching-migration/).
 
 - Default values need no change.
@@ -50,8 +51,8 @@ exporter's `sending_queue.batch`, with the same sizes as before (`min_size: 2000
     otlphttp/openobserve:
       # endpoint, headers ...
       sending_queue:
-        sizer: requests
-        queue_size: 1000
+        sizer: items
+        queue_size: 1000000
         batch:
           flush_timeout: 5s
           min_size: 2000

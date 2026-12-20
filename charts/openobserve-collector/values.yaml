@@ -11,10 +11,11 @@ exporters:
     # The eBPF collector's otlphttp/gateway exporter reads this block too, so overrides here
     # apply to it as well.
     sending_queue: &sendingQueue
-      # Pinned so batch.min_size stays valid if the upstream queue defaults change:
-      # with sizer: items, min_size must be <= queue_size.
-      sizer: requests
-      queue_size: 1000
+      # Counted in records, because receivers can pass on small requests (filelog sends at
+      # most 100 lines each). Batches being sent or retried count too, so this must stay far
+      # above 10 (the default num_consumers) x batch.max_size.
+      sizer: items
+      queue_size: 1000000
       # Same sizes as the old processor: send at 2000 items or after 5s, split above 5000.
       batch:
         flush_timeout: 5s
