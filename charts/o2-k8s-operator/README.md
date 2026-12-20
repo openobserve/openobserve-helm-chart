@@ -140,6 +140,7 @@ reports `SecretWriteForbidden` and creates nothing in OpenObserve.
 | `config.allowedEndpoints` | `[]` | `O2_ALLOWED_ENDPOINTS`: URL prefixes a `Config` endpoint must match. Required |
 | `config.allowAnyEndpoint` | `false` | `O2_ALLOW_ANY_ENDPOINT`: accept any endpoint |
 | `config.allowInsecureEndpoints` | `false` | `O2_ALLOW_INSECURE_ENDPOINTS`: allow `http://` and `tlsVerify: false` |
+| `config.identityKinds` | `[]` | `O2_ENABLE_IDENTITY_KINDS`: opt-in org-wide kinds, `[all]` or names of `IngestionToken`, `OpenObserveServiceAccount`, `OpenObserveRole`, `OpenObserveGroup`; Configs also need the annotation `openobserve.ai/org-wide-kinds: identity` |
 | `config.promruleCrossNamespaceBindings` | `[]` | `O2_PROMRULE_CROSS_NAMESPACE_BINDINGS`: namespaces whose bindings may read other namespaces' rules (`*` for all) |
 | `config.orgKinds` | `[]` | `O2_ENABLE_ORG_KINDS`: org-wide kinds to turn on, `["all"]` or kind names (OrgSettings, AlertCalibrationConfig, FleetSettings, OncallRoutingConfig, FleetConfig, Fleet, FleetToken); off by default, and each Config must consent with the annotation `openobserve.ai/org-wide-kinds: org` |
 | `config.orgKindsObserveOnly` | `false` | `O2_ORG_KINDS_OBSERVE_ONLY`: force Observe mode on every org kind (the singletons only read, the fleet kinds write nothing) |
