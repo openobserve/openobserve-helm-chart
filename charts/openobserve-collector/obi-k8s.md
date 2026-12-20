@@ -309,8 +309,9 @@ The template defines these processors itself: `filter/node_processes` drops span
 from processes outside any pod (see [Where spans go](#where-spans-go)), `attributes`
 is the same `k8s_cluster` insert the agent template injects. There is no `batch`
 processor: `otlphttp/gateway` takes its `sending_queue` (queue and batch sizes) from
-`exporters.otlphttp/openobserve.sending_queue`, so overrides there apply here too, and it
-uses the same gateway address as the `Instrumentation` resources.
+`exporters.otlphttp/openobserve.sending_queue`, so overrides there apply here too (except
+`storage`, since this collector has no storage extension), and it uses the same gateway
+address as the `Instrumentation` resources.
 `memory_limiter` is set from `ebpf.memoryLimiter`, which defaults to the agent's
 values (`check_interval: 1s`, `limit_mib: 512`, `spike_limit_mib: 128`). It takes
 fixed sizes rather than percentages because the host's `/sys/fs/cgroup` is mounted

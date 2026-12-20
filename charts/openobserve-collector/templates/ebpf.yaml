@@ -1,4 +1,5 @@
 {{- if .Values.ebpf.enabled }}
+{{- include "openobserve-collector.validateQueue" .Values.exporters }}
 {{- $trace := .Values.ebpf.trace | default (dict) }}
 {{- $ports := $trace.ports | default (list) }}
 {{- $exePaths := $trace.exePaths | default (list) }}
@@ -199,10 +200,11 @@ spec:
       {{- if .Values.gateway.enabled }}
       otlphttp/gateway:
         endpoint: http://{{ include "openobserve-collector.fullname" . }}-gateway-collector.{{ .Release.Namespace }}.svc.{{ .Values.clusterDomain }}:4318
-        {{- /* Same queue and batch settings as otlphttp/openobserve, so overrides reach this exporter. */}}
+        {{- /* Same queue and batch settings as otlphttp/openobserve, so overrides reach this exporter.
+               Not storage: it names an extension, and this collector has none. */}}
         {{- with (index .Values.exporters "otlphttp/openobserve" | default dict).sending_queue }}
         sending_queue:
-          {{- toYaml . | nindent 10 }}
+          {{- toYaml (omit . "storage") | nindent 10 }}
         {{- end }}
       {{- else }}
       otlphttp/openobserve:
