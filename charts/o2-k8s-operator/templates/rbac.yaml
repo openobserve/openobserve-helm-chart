@@ -23,6 +23,9 @@ rules:
   - folders
   - streams
   - savedviews
+  - compositealerts
+  - slos
+  - synthetics
   verbs:
   - get
   - list
@@ -43,6 +46,9 @@ rules:
   - folders/status
   - streams/status
   - savedviews/status
+  - compositealerts/status
+  - slos/status
+  - synthetics/status
   verbs:
   - update
 # Finalizer changes where the OwnerReferencesPermissionEnforcement admission plugin is on
@@ -60,6 +66,9 @@ rules:
   - folders/finalizers
   - streams/finalizers
   - savedviews/finalizers
+  - compositealerts/finalizers
+  - slos/finalizers
+  - synthetics/finalizers
   verbs:
   - update
 # cmd/operator clusterID reads kube-system's UID when CLUSTER_NAME is unset

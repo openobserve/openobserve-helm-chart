@@ -17,7 +17,7 @@ tests:
           value: o2-k8s-operator-validating-webhook
       - lengthEqual:
           path: webhooks
-          count: 10
+          count: 13
       - equal:
           path: webhooks[0].name
           value: validate.alerts.openobserve.ai
@@ -147,6 +147,45 @@ tests:
             - apiGroups: [openobserve.ai]
               apiVersions: [v1alpha1]
               resources: [savedviews]
+              operations: [CREATE, UPDATE]
+      - equal:
+          path: webhooks[10].name
+          value: validate.compositealerts.openobserve.ai
+      - equal:
+          path: webhooks[10].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobservecompositealert
+      - equal:
+          path: webhooks[10].rules
+          value:
+            - apiGroups: [openobserve.ai]
+              apiVersions: [v1alpha1]
+              resources: [compositealerts]
+              operations: [CREATE, UPDATE]
+      - equal:
+          path: webhooks[11].name
+          value: validate.slos.openobserve.ai
+      - equal:
+          path: webhooks[11].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobserveslo
+      - equal:
+          path: webhooks[11].rules
+          value:
+            - apiGroups: [openobserve.ai]
+              apiVersions: [v1alpha1]
+              resources: [slos]
+              operations: [CREATE, UPDATE]
+      - equal:
+          path: webhooks[12].name
+          value: validate.synthetics.openobserve.ai
+      - equal:
+          path: webhooks[12].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobservesynthetic
+      - equal:
+          path: webhooks[12].rules
+          value:
+            - apiGroups: [openobserve.ai]
+              apiVersions: [v1alpha1]
+              resources: [synthetics]
               operations: [CREATE, UPDATE]
       - equal:
           path: webhooks[*].failurePolicy

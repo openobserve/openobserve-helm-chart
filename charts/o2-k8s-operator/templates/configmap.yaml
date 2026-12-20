@@ -18,6 +18,9 @@ data:
   FOLDER_CONTROLLER_CONCURRENCY: {{ .concurrency.folder | quote }}
   STREAM_CONTROLLER_CONCURRENCY: {{ .concurrency.stream | quote }}
   SAVEDVIEW_CONTROLLER_CONCURRENCY: {{ .concurrency.savedView | quote }}
+  COMPOSITEALERT_CONTROLLER_CONCURRENCY: {{ .concurrency.compositeAlert | quote }}
+  SLO_CONTROLLER_CONCURRENCY: {{ .concurrency.slo | quote }}
+  SYNTHETIC_CONTROLLER_CONCURRENCY: {{ .concurrency.synthetic | quote }}
   O2_RATE_LIMIT_RPS: {{ .rateLimit.rps | quote }}
   O2_RATE_LIMIT_BURST: {{ .rateLimit.burst | quote }}
   O2_HTTP_TIMEOUT: {{ .http.timeout | quote }}

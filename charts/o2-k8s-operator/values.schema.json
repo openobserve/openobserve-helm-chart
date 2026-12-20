@@ -183,6 +183,18 @@
             "savedView": {
               "type": "integer",
               "minimum": 1
+            },
+            "compositeAlert": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "slo": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "synthetic": {
+              "type": "integer",
+              "minimum": 1
             }
           },
           "additionalProperties": false

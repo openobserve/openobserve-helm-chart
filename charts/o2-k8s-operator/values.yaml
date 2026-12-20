@@ -89,6 +89,12 @@ config:
     stream: 1
     # -- SAVEDVIEW_CONTROLLER_CONCURRENCY
     savedView: 1
+    # -- COMPOSITEALERT_CONTROLLER_CONCURRENCY
+    compositeAlert: 1
+    # -- SLO_CONTROLLER_CONCURRENCY
+    slo: 1
+    # -- SYNTHETIC_CONTROLLER_CONCURRENCY
+    synthetic: 1
   # Request rate to each OpenObserve endpoint, shared by every controller and webhook.
   rateLimit:
     # -- O2_RATE_LIMIT_RPS: requests per second.
@@ -112,8 +118,8 @@ config:
   # -- PROMRULE_RECONCILE_INTERVAL_SECONDS: how often each PrometheusRuleBinding resyncs.
   promruleReconcileIntervalSeconds: 60
   # -- RESYNC_INTERVAL_SECONDS: drift correction. Every synced alert, template, destination, function, pipeline,
-  # dashboard, folder and saved view is written to OpenObserve again this often (a stream only when a setting
-  # differs), undoing changes made outside Kubernetes.
+  # dashboard, folder, saved view, composite alert, SLO and synthetic is written to OpenObserve again this often
+  # (a stream only when a setting differs), undoing changes made outside Kubernetes.
   # 0 turns it off. Each write costs one or two API calls per object.
   resyncIntervalSeconds: 600
   # -- O2_ORG_CACHE_TTL: how long a resolved organization identifier is reused (Go duration). Empty uses the

@@ -11,11 +11,14 @@ templates:
   - templates/crds/o2prometheusrulebindings.yaml
   - templates/crds/o2savedviews.yaml
   - templates/crds/o2streams.yaml
+  - templates/crds/o2compositealerts.yaml
+  - templates/crds/o2slos.yaml
+  - templates/crds/o2synthetics.yaml
 release:
   name: o2-k8s-operator
   namespace: o2-system
 tests:
-  - it: renders the eleven openobserve.ai CRDs, kept on uninstall
+  - it: renders the fourteen openobserve.ai CRDs, kept on uninstall
     asserts:
       - hasDocuments:
           count: 1
@@ -99,3 +102,45 @@ tests:
       - equal:
           path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.data.x-kubernetes-preserve-unknown-fields
           value: true
+  - it: renders the CompositeAlert CRD with 2 to 10 children, each by alertRef or alertId
+    template: templates/crds/o2compositealerts.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: compositealerts.openobserve.ai
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.children.minItems
+          value: 2
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.children.maxItems
+          value: 10
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.children.items.x-kubernetes-validations[0].rule
+          value: has(self.alertRef) != has(self.alertId)
+  - it: renders the SLO CRD with one indicator and the server's windows
+    template: templates/crds/o2slos.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: slos.openobserve.ai
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.windowSecs.enum
+          value: [604800, 2592000, 7776000]
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.sliceIntervalSecs.enum
+          value: [60, 300]
+      - exists:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.sli.x-kubernetes-validations[0].rule
+  - it: renders the Synthetic CRD with an immutable type and Secret-only credentials
+    template: templates/crds/o2synthetics.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: synthetics.openobserve.ai
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.type.x-kubernetes-validations[0].rule
+          value: self == oldSelf
+      - exists:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.auth.properties.secretRef
+      - notExists:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.auth.properties.password
