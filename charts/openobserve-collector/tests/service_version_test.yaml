@@ -1,0 +1,21 @@
+suite: gateway service.version
+templates:
+  - templates/gateway.yaml
+tests:
+  - it: fills service.version from the annotation, the version label, then the image
+    asserts:
+      - equal:
+          path: spec.config.processors.k8sattributes.extract.otel_annotations
+          value: true
+      - contains:
+          path: spec.config.processors.k8sattributes.extract.metadata
+          content: service.version
+      - contains:
+          path: spec.config.processors.k8sattributes.extract.metadata
+          content: container.image.repo_digests
+      - notContains:
+          path: spec.config.processors.k8sattributes.extract.labels
+          content:
+            tag_name: service.version
+            key: app.kubernetes.io/version
+            from: pod

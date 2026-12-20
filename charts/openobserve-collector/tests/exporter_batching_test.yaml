@@ -33,6 +33,9 @@ tests:
       - notContains:
           path: spec.config.service.pipelines["logs/k8s_events"].processors
           content: batch
+      - notContains:
+          path: spec.config.service.pipelines["metrics/k8s_cluster"].processors
+          content: batch
 
   - it: exporters batch in the sending queue with pinned queue settings
     template: templates/gateway.yaml
