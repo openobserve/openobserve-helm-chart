@@ -116,6 +116,51 @@ Secrets) but binds it only with `rbac.secretsWrite=true`: cluster-wide with
 `rbac.secretNamespaces`. Without it an IncidentIntegration with `tokenSecretRef`
 reports `SecretWriteForbidden` and creates nothing in OpenObserve.
 
+## Production hardening
+
+The defaults favour a working first install: the operator may read Secrets in
+every namespace (`rbac.secretsClusterWide=true`), because the chart cannot know
+which namespaces will hold `Config`s. While that is so, the install notes print
+a one-line hardening hint. For production, narrow every grant:
+
+| Value | Production setting | Why |
+|---|---|---|
+| `rbac.secretsClusterWide` | `false` | No cluster-wide Secret read |
+| `rbac.secretNamespaces` | the namespaces that hold `Config`s, e.g. `[team-a, team-b]` | Role and RoleBinding `<fullname>-secrets` (`get` on Secrets) in each, and nowhere else |
+| `rbac.secretsWrite` | `false` | No Secret writes; turn on only for IncidentIntegrations with `tokenSecretRef`, then scoped to the same namespaces |
+| `config.allowedEndpoints` | your OpenObserve URLs | Credentials go only to these endpoints |
+| `config.allowAnyEndpoint` | `false` | Never accept an endpoint outside the allowlist |
+| `config.allowInsecureEndpoints` | `false` | TLS with verification only; use a `Config`'s `caBundleSecretRef` for a private CA |
+| `config.identityKinds`, `config.orgKinds` | `[]` | Org-wide kinds stay off; identity kinds can mint OpenObserve credentials |
+| `resources` | requests and limits set | Bounded CPU and memory |
+
+[`values-production.yaml`](values-production.yaml) holds exactly these settings
+and ships in the chart package. Copy it, replace the example endpoints and
+namespaces, and install with it:
+
+```bash
+helm pull openobserve/o2-k8s-operator --untar
+cp o2-k8s-operator/values-production.yaml my-values.yaml   # edit endpoints and namespaces
+helm install o2-k8s-operator openobserve/o2-k8s-operator \
+  --namespace o2operator --create-namespace -f my-values.yaml
+```
+
+Or narrow the RBAC of an existing release:
+
+```bash
+helm upgrade o2-k8s-operator openobserve/o2-k8s-operator -n o2operator --reuse-values \
+  --set rbac.secretsClusterWide=false --set 'rbac.secretNamespaces={team-a,team-b}' \
+  --set rbac.secretsWrite=false
+```
+
+A `Config` in a namespace that is not listed goes `Ready=False` with a
+`forbidden` error; add the namespace and upgrade. The plain-manifest install
+reaches the same state with a RoleBinding per namespace in place of the
+cluster-wide binding; see
+[Hardened Secret access](https://github.com/openobserve/o2-k8s-operator/blob/main/docs/guides/security.md#hardened-secret-access).
+`tests/production_values_test.yaml` renders `values-production.yaml` and checks
+that no Secret access is bound cluster-wide.
+
 ## Values
 
 `values.schema.json` validates every value and rejects unknown top-level keys.
@@ -231,6 +276,7 @@ For each new operator release:
 
 ```bash
 helm lint --strict charts/o2-k8s-operator
+helm lint --strict charts/o2-k8s-operator -f charts/o2-k8s-operator/values-production.yaml
 helm unittest charts/o2-k8s-operator       # helm-unittest v1.0.3, as in CI
 ```
 

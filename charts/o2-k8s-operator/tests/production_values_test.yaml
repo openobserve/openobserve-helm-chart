@@ -1,0 +1,110 @@
+suite: values-production.yaml renders a hardened install
+values:
+  - ../values-production.yaml
+release:
+  name: o2-k8s-operator
+  namespace: o2-system
+tests:
+  - it: binds no Secret access cluster-wide
+    template: templates/rbac.yaml
+    asserts:
+      - hasDocuments:
+          count: 9
+      - notEqual:
+          path: roleRef.name
+          value: o2-k8s-operator-secrets
+        documentSelector:
+          path: kind
+          value: ClusterRoleBinding
+          matchMany: true
+      - notEqual:
+          path: metadata.name
+          value: o2-k8s-operator-secrets
+        documentSelector:
+          path: kind
+          value: ClusterRole
+          matchMany: true
+  - it: grants get on Secrets through a Role and RoleBinding in each listed namespace
+    template: templates/rbac.yaml
+    asserts:
+      - containsDocument:
+          kind: Role
+          apiVersion: rbac.authorization.k8s.io/v1
+          name: o2-k8s-operator-secrets
+          namespace: team-a
+          any: true
+      - containsDocument:
+          kind: RoleBinding
+          apiVersion: rbac.authorization.k8s.io/v1
+          name: o2-k8s-operator-secrets
+          namespace: team-a
+          any: true
+      - containsDocument:
+          kind: Role
+          apiVersion: rbac.authorization.k8s.io/v1
+          name: o2-k8s-operator-secrets
+          namespace: team-b
+          any: true
+      - containsDocument:
+          kind: RoleBinding
+          apiVersion: rbac.authorization.k8s.io/v1
+          name: o2-k8s-operator-secrets
+          namespace: team-b
+          any: true
+  - it: scopes the per-namespace Roles to get on Secrets
+    template: templates/rbac.yaml
+    asserts:
+      - isKind:
+          of: Role
+        documentIndex: 2
+      - equal:
+          path: rules
+          value:
+            - apiGroups: [""]
+              resources: [secrets]
+              verbs: [get]
+        documentIndex: 2
+      - isKind:
+          of: Role
+        documentIndex: 4
+      - equal:
+          path: rules
+          value:
+            - apiGroups: [""]
+              resources: [secrets]
+              verbs: [get]
+        documentIndex: 4
+  - it: binds no Secret writes
+    template: templates/rbac.yaml
+    documentSelector:
+      path: kind
+      value: RoleBinding
+      matchMany: true
+    asserts:
+      - notEqual:
+          path: roleRef.name
+          value: o2-k8s-operator-secrets-write
+  - it: requires the endpoint allowlist and keeps insecure endpoints and org-wide kinds off
+    template: templates/configmap.yaml
+    asserts:
+      - isSubset:
+          path: data
+          content:
+            O2_ALLOWED_ENDPOINTS: https://openobserve.example.com
+            O2_ALLOW_ANY_ENDPOINT: "false"
+            O2_ALLOW_INSECURE_ENDPOINTS: "false"
+            O2_ENABLE_IDENTITY_KINDS: ""
+            O2_ENABLE_ORG_KINDS: ""
+            O2_PROMRULE_CROSS_NAMESPACE_BINDINGS: ""
+  - it: sets resource requests and limits
+    template: templates/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 200m
+              memory: 256Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi

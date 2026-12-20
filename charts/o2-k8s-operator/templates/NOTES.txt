@@ -33,7 +33,10 @@ problems show up in each resource's Ready condition instead of at apply time.
 
 The webhook certificate is issued by cert-manager (Certificate {{ include "o2-k8s-operator.webhookCertName" . }}).
 {{- end }}
-{{- if and (not .Values.rbac.secretsClusterWide) (empty .Values.rbac.secretNamespaces) }}
+{{- if .Values.rbac.secretsClusterWide }}
+
+Hardening: the operator can read Secrets in every namespace (rbac.secretsClusterWide=true); for production set rbac.secretsClusterWide=false and rbac.secretNamespaces, as in the chart's values-production.yaml.
+{{- else if empty .Values.rbac.secretNamespaces }}
 
 WARNING: rbac.secretsClusterWide is false and rbac.secretNamespaces is empty, so the operator
 cannot read any credentials Secret. List the namespaces that hold Configs in rbac.secretNamespaces.

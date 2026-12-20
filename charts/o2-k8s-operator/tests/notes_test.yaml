@@ -1,0 +1,38 @@
+suite: install notes
+templates:
+  - templates/NOTES.txt
+release:
+  name: o2-k8s-operator
+  namespace: o2-system
+set:
+  config.allowedEndpoints: [https://openobserve.example.com]
+tests:
+  - it: prints the hardening hint while Secrets are readable cluster-wide
+    asserts:
+      - matchRegexRaw:
+          pattern: "(?m)^Hardening: the operator can read Secrets in every namespace \\(rbac.secretsClusterWide=true\\); for production set rbac.secretsClusterWide=false and rbac.secretNamespaces, as in the chart's values-production.yaml.$"
+  - it: omits the hardening hint once Secret access is per namespace
+    set:
+      rbac.secretsClusterWide: false
+      rbac.secretNamespaces: [team-a]
+    asserts:
+      - notMatchRegexRaw:
+          pattern: Hardening
+      - notMatchRegexRaw:
+          pattern: cannot read any credentials Secret
+  - it: warns instead when Secret access is per namespace but no namespace is listed
+    set:
+      rbac.secretsClusterWide: false
+    asserts:
+      - notMatchRegexRaw:
+          pattern: Hardening
+      - matchRegexRaw:
+          pattern: rbac.secretsClusterWide is false and rbac.secretNamespaces is empty
+  - it: prints no hardening hint or warning with values-production.yaml
+    values:
+      - ../values-production.yaml
+    asserts:
+      - notMatchRegexRaw:
+          pattern: (Hardening|WARNING)
+      - matchRegexRaw:
+          pattern: "Configs may use: https://openobserve.example.com"
