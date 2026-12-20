@@ -21,6 +21,53 @@ steps. Chart versions follow [Semantic Versioning](https://semver.org/); a bump 
 
 ## Chart changes
 
+### openobserve-collector 0.12.0 — batch processor replaced by exporter batching
+
+The deprecated OpenTelemetry Collector `batch` processor is gone. Batching now happens in each
+exporter's `sending_queue.batch`, with the same sizes as before (`min_size: 2000`,
+`max_size: 5000`, `flush_timeout: 5s`, `sizer: items`). The queue is now counted in records
+(`sizer: items`, `queue_size: 1000000`): batching happens after the queue, so the upstream
+default of 1000 requests would hold only about 100,000 log lines during an outage. See the
+[OpenTelemetry announcement](https://opentelemetry.io/blog/2026/collector-batching-migration/).
+
+- Default values need no change.
+- If you override `agent.service`, `gateway.service`, or a pipeline's `processors` list and it
+  still names `batch`, remove `batch` from the list. The chart now fails at render time with a
+  message naming the pipeline, instead of deploying a collector that cannot start.
+- If you set `agent.processors.batch` or `gateway.processors.batch` (for example to keep
+  requests under an ingest limit), move those settings to `exporters.<name>.sending_queue.batch`
+  (`send_batch_size` → `min_size`, `send_batch_max_size` → `max_size`, `timeout` →
+  `flush_timeout`). The chart fails at render time if `processors.batch` is set but no pipeline
+  uses it, so the tuning is never silently ignored. Defining a `batch` processor and listing it
+  in a pipeline yourself is still allowed.
+- If you set `sending_queue.queue_size` yourself, it counted requests until now and counts records
+  from 0.12.0. Do one of these:
+  - Set a size in records, such as the new default of `1000000`.
+  - Set `sizer: requests` next to your `queue_size` to keep counting requests.
+
+  The chart fails at render time if `queue_size` is smaller than `batch.min_size` in the same unit,
+  because the collector would not start. A larger leftover value, such as `5000`, does start, but
+  holds only that many records.
+- The eBPF collector's `otlphttp/gateway` exporter reads `exporters.otlphttp/openobserve.sending_queue`,
+  so overrides there apply to it too, except `storage`: the eBPF collector has no storage extension.
+- If you replace `exporters` with your own exporters, add a `sending_queue` to keep batching.
+  `sending_queue: {batch: {}}` uses the upstream defaults (`min_size: 8192`,
+  `flush_timeout: 200ms`), not the chart's previous sizes. To keep the previous behaviour:
+
+  ```yaml
+  exporters:
+    otlphttp/openobserve:
+      # endpoint, headers ...
+      sending_queue:
+        sizer: items
+        queue_size: 1000000
+        batch:
+          flush_timeout: 5s
+          min_size: 2000
+          max_size: 5000
+          sizer: items
+  ```
+
 ### openobserve-standalone — Postgres DSN moved to the Secret
 
 `ZO_META_POSTGRES_DSN` is now rendered into the **Secret** instead of the plaintext ConfigMap,
