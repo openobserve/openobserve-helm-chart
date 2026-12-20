@@ -9,11 +9,13 @@ templates:
   - templates/crds/o2functions.yaml
   - templates/crds/o2pipelines.yaml
   - templates/crds/o2prometheusrulebindings.yaml
+  - templates/crds/o2savedviews.yaml
+  - templates/crds/o2streams.yaml
 release:
   name: o2-k8s-operator
   namespace: o2-system
 tests:
-  - it: renders the nine openobserve.ai CRDs, kept on uninstall
+  - it: renders the eleven openobserve.ai CRDs, kept on uninstall
     asserts:
       - hasDocuments:
           count: 1
@@ -64,3 +66,36 @@ tests:
       - equal:
           path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.type.enum
           value: [dashboards, alerts, reports, synthetics, downtimes]
+  - it: renders the Stream CRD with immutable name, type and org and Retain by default
+    template: templates/crds/o2streams.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: streams.openobserve.ai
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.name.x-kubernetes-validations[0].rule
+          value: self == oldSelf
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.streamType.x-kubernetes-validations[0].rule
+          value: self == oldSelf
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.deletionPolicy.default
+          value: Retain
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.deletionPolicy.enum
+          value: [Retain, Delete]
+  - it: renders the SavedView CRD with an immutable type defaulting to logs
+    template: templates/crds/o2savedviews.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: savedviews.openobserve.ai
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.viewType.default
+          value: logs
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.viewType.x-kubernetes-validations[0].rule
+          value: self == oldSelf
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.data.x-kubernetes-preserve-unknown-fields
+          value: true

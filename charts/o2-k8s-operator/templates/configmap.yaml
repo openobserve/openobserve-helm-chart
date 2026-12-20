@@ -16,6 +16,8 @@ data:
   DASHBOARD_CONTROLLER_CONCURRENCY: {{ .concurrency.dashboard | quote }}
   PROMRULE_CONTROLLER_CONCURRENCY: {{ .concurrency.promrule | quote }}
   FOLDER_CONTROLLER_CONCURRENCY: {{ .concurrency.folder | quote }}
+  STREAM_CONTROLLER_CONCURRENCY: {{ .concurrency.stream | quote }}
+  SAVEDVIEW_CONTROLLER_CONCURRENCY: {{ .concurrency.savedView | quote }}
   O2_RATE_LIMIT_RPS: {{ .rateLimit.rps | quote }}
   O2_RATE_LIMIT_BURST: {{ .rateLimit.burst | quote }}
   O2_HTTP_TIMEOUT: {{ .http.timeout | quote }}

@@ -87,7 +87,9 @@ webhooks:
   (list "alerttemplates" "openobservealerttemplate")
   (list "destinations" "openobservedestination")
   (list "dashboards" "openobservedashboard")
-  (list "folders" "openobservefolder" (list "CREATE" "UPDATE")) }}
+  (list "folders" "openobservefolder" (list "CREATE" "UPDATE"))
+  (list "streams" "openobservestream" (list "CREATE" "UPDATE"))
+  (list "savedviews" "openobservesavedview" (list "CREATE" "UPDATE")) }}
 {{- range $hooks }}
 - name: validate.{{ index . 0 }}.openobserve.ai
   clientConfig:

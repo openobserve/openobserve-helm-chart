@@ -1,10 +1,11 @@
 # o2-k8s-operator Helm chart
 
 Installs the [OpenObserve Kubernetes operator](https://github.com/openobserve/o2-k8s-operator):
-the nine `openobserve.ai` CRDs, the operator Deployment, its RBAC, and the
+the eleven `openobserve.ai` CRDs, the operator Deployment, its RBAC, and the
 validating admission webhook. The operator turns `Config`, `Alert`,
-`AlertTemplate`, `Destination`, `Function`, `Pipeline`, `Dashboard` and
-`PrometheusRuleBinding` and `Folder` resources into objects in OpenObserve.
+`AlertTemplate`, `Destination`, `Function`, `Pipeline`, `Dashboard`,
+`PrometheusRuleBinding`, `Folder`, `Stream` and `SavedView` resources into
+objects in OpenObserve.
 
 | | |
 |---|---|
@@ -133,7 +134,7 @@ by name (`get` only):
 | `config.promruleCrossNamespaceBindings` | `[]` | `O2_PROMRULE_CROSS_NAMESPACE_BINDINGS`: namespaces whose bindings may read other namespaces' rules (`*` for all) |
 | `config.maxResponseBytes` | `67108864` | `O2_MAX_RESPONSE_BYTES` |
 | `config.logLevel` | `info` | `O2OPERATOR_LOG_LEVEL`: `error`, `info`, `debug`, `debug2` or an integer |
-| `config.concurrency.{alert,template,destination,pipeline,function,config,dashboard,promrule,folder}` | `1` | `*_CONTROLLER_CONCURRENCY` |
+| `config.concurrency.{alert,template,destination,pipeline,function,config,dashboard,promrule,folder,stream,savedView}` | `1` | `*_CONTROLLER_CONCURRENCY` |
 | `config.rateLimit.rps` | `10` | `O2_RATE_LIMIT_RPS`, per OpenObserve endpoint |
 | `config.rateLimit.burst` | `20` | `O2_RATE_LIMIT_BURST` |
 | `config.http.timeout` | `30s` | `O2_HTTP_TIMEOUT` |

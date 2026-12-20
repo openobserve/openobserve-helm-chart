@@ -17,7 +17,7 @@ tests:
           value: o2-k8s-operator-validating-webhook
       - lengthEqual:
           path: webhooks
-          count: 8
+          count: 10
       - equal:
           path: webhooks[0].name
           value: validate.alerts.openobserve.ai
@@ -121,6 +121,32 @@ tests:
             - apiGroups: [openobserve.ai]
               apiVersions: [v1alpha1]
               resources: [folders]
+              operations: [CREATE, UPDATE]
+      - equal:
+          path: webhooks[8].name
+          value: validate.streams.openobserve.ai
+      - equal:
+          path: webhooks[8].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobservestream
+      - equal:
+          path: webhooks[8].rules
+          value:
+            - apiGroups: [openobserve.ai]
+              apiVersions: [v1alpha1]
+              resources: [streams]
+              operations: [CREATE, UPDATE]
+      - equal:
+          path: webhooks[9].name
+          value: validate.savedviews.openobserve.ai
+      - equal:
+          path: webhooks[9].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobservesavedview
+      - equal:
+          path: webhooks[9].rules
+          value:
+            - apiGroups: [openobserve.ai]
+              apiVersions: [v1alpha1]
+              resources: [savedviews]
               operations: [CREATE, UPDATE]
       - equal:
           path: webhooks[*].failurePolicy

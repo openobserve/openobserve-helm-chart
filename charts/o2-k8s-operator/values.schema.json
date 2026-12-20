@@ -175,6 +175,14 @@
             "folder": {
               "type": "integer",
               "minimum": 1
+            },
+            "stream": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "savedView": {
+              "type": "integer",
+              "minimum": 1
             }
           },
           "additionalProperties": false
