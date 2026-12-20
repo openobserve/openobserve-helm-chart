@@ -125,6 +125,14 @@
         "allowInsecureEndpoints": {
           "type": "boolean"
         },
+        "identityKinds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["all", "IngestionToken", "OpenObserveServiceAccount", "OpenObserveRole", "OpenObserveGroup"]
+          }
+        },
         "promruleCrossNamespaceBindings": {
           "type": "array",
           "items": {

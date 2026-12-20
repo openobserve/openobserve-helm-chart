@@ -139,7 +139,7 @@ tests:
     asserts:
       - equal:
           path: spec.template.metadata.annotations["checksum/config"]
-          value: 90e5e76504fc11e458e0d429b8ab3ac6aabc1745cc77cc27993268ae3bb86928 # sha256 of the default ConfigMap; update when templates/configmap.yaml changes
+          value: 8accce540c71810f3f5b4a1b9bbc28712cb965d17f51dde22764b1a58bf0372c # sha256 of the default ConfigMap; update when templates/configmap.yaml changes
   - it: changes the checksum when the config changes, so the pods roll
     template: templates/deployment.yaml
     set:
@@ -150,7 +150,7 @@ tests:
           pattern: ^[a-f0-9]{64}$
       - notEqual:
           path: spec.template.metadata.annotations["checksum/config"]
-          value: 90e5e76504fc11e458e0d429b8ab3ac6aabc1745cc77cc27993268ae3bb86928
+          value: 8accce540c71810f3f5b4a1b9bbc28712cb965d17f51dde22764b1a58bf0372c
   - it: merges podAnnotations over the Prometheus scrape annotations
     template: templates/deployment.yaml
     set:

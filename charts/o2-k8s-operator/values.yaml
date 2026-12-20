@@ -62,6 +62,10 @@ config:
   # -- O2_ALLOW_INSECURE_ENDPOINTS: permit http:// endpoints and tlsVerify: false. Leave false in production;
   # use a Config's caBundleSecretRef for a private CA instead.
   allowInsecureEndpoints: false
+  # -- O2_ENABLE_IDENTITY_KINDS: org-wide identity kinds to run, off by default: [all] or kind names
+  # (IngestionToken, OpenObserveServiceAccount, OpenObserveRole, OpenObserveGroup). Each Config they use also needs
+  # the annotation openobserve.ai/org-wide-kinds: identity. Whoever may create them can mint OpenObserve credentials.
+  identityKinds: []
   # -- O2_PROMRULE_CROSS_NAMESPACE_BINDINGS: namespaces whose PrometheusRuleBindings may read PrometheusRules
   # from other namespaces through spec.namespaceSelector ("*" for all). Empty: own namespace only.
   promruleCrossNamespaceBindings: []

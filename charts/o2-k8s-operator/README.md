@@ -140,6 +140,7 @@ reports `SecretWriteForbidden` and creates nothing in OpenObserve.
 | `config.allowedEndpoints` | `[]` | `O2_ALLOWED_ENDPOINTS`: URL prefixes a `Config` endpoint must match. Required |
 | `config.allowAnyEndpoint` | `false` | `O2_ALLOW_ANY_ENDPOINT`: accept any endpoint |
 | `config.allowInsecureEndpoints` | `false` | `O2_ALLOW_INSECURE_ENDPOINTS`: allow `http://` and `tlsVerify: false` |
+| `config.identityKinds` | `[]` | `O2_ENABLE_IDENTITY_KINDS`: opt-in org-wide kinds, `[all]` or names of `IngestionToken`, `OpenObserveServiceAccount`, `OpenObserveRole`, `OpenObserveGroup`; Configs also need the annotation `openobserve.ai/org-wide-kinds: identity` |
 | `config.promruleCrossNamespaceBindings` | `[]` | `O2_PROMRULE_CROSS_NAMESPACE_BINDINGS`: namespaces whose bindings may read other namespaces' rules (`*` for all) |
 | `config.maxResponseBytes` | `67108864` | `O2_MAX_RESPONSE_BYTES` |
 | `config.logLevel` | `info` | `O2OPERATOR_LOG_LEVEL`: `error`, `info`, `debug`, `debug2` or an integer |

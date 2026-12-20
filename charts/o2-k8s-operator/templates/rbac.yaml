@@ -92,6 +92,39 @@ rules:
   - incidentintegrations/finalizers
   verbs:
   - update
+# Identity kinds (opt-in, O2_ENABLE_IDENTITY_KINDS): real or dormant controllers watch them; groups also watch the roles they reference; Update adds and removes finalizers
+- apiGroups:
+  - openobserve.ai
+  resources:
+  - ingestiontokens
+  - openobserveserviceaccounts
+  - openobserveroles
+  - openobservegroups
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+# Identity kinds: r.Status().Update, including the dormant controller's KindDisabled
+- apiGroups:
+  - openobserve.ai
+  resources:
+  - ingestiontokens/status
+  - openobserveserviceaccounts/status
+  - openobserveroles/status
+  - openobservegroups/status
+  verbs:
+  - update
+# Identity kinds: finalizer changes where the OwnerReferencesPermissionEnforcement admission plugin is on
+- apiGroups:
+  - openobserve.ai
+  resources:
+  - ingestiontokens/finalizers
+  - openobserveserviceaccounts/finalizers
+  - openobserveroles/finalizers
+  - openobservegroups/finalizers
+  verbs:
+  - update
 # cmd/operator clusterID reads kube-system's UID when CLUSTER_NAME is unset
 - apiGroups:
   - ""

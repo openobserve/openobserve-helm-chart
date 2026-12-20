@@ -1,0 +1,117 @@
+suite: identity kinds (opt-in)
+templates:
+  - templates/configmap.yaml
+  - templates/webhook.yaml
+  - templates/crds/o2ingestiontokens.yaml
+  - templates/crds/o2openobserveserviceaccounts.yaml
+  - templates/crds/o2openobserveroles.yaml
+  - templates/crds/o2openobservegroups.yaml
+release:
+  name: o2-k8s-operator
+  namespace: o2-system
+tests:
+  - it: leaves every identity kind off by default
+    template: templates/configmap.yaml
+    asserts:
+      - equal:
+          path: data.O2_ENABLE_IDENTITY_KINDS
+          value: ""
+  - it: renders all
+    template: templates/configmap.yaml
+    set:
+      config.identityKinds: [all]
+    asserts:
+      - equal:
+          path: data.O2_ENABLE_IDENTITY_KINDS
+          value: all
+  - it: renders a list of kinds as a comma list
+    template: templates/configmap.yaml
+    set:
+      config.identityKinds: [IngestionToken, OpenObserveServiceAccount]
+    asserts:
+      - equal:
+          path: data.O2_ENABLE_IDENTITY_KINDS
+          value: IngestionToken,OpenObserveServiceAccount
+  - it: refuses a value that is not all or a kind name
+    template: templates/configmap.yaml
+    set:
+      config.identityKinds: [ServiceAccount]
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/identityKinds/0': value must be one of"
+  - it: refuses the setting given as a string
+    template: templates/configmap.yaml
+    set:
+      config.identityKinds: all
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/identityKinds': got string, want array"
+  - it: always registers the four identity webhooks for CREATE and UPDATE, so a disabled kind is refused
+    template: templates/webhook.yaml
+    documentSelector:
+      path: kind
+      value: ValidatingWebhookConfiguration
+    asserts:
+      - equal:
+          path: webhooks[3].name
+          value: validate.ingestiontokens.openobserve.ai
+      - equal:
+          path: webhooks[3].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobserveingestiontoken
+      - equal:
+          path: webhooks[3].rules[0].operations
+          value: [CREATE, UPDATE]
+      - equal:
+          path: webhooks[4].name
+          value: validate.openobserveserviceaccounts.openobserve.ai
+      - equal:
+          path: webhooks[4].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobserveserviceaccount
+      - equal:
+          path: webhooks[5].name
+          value: validate.openobserveroles.openobserve.ai
+      - equal:
+          path: webhooks[5].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobserverole
+      - equal:
+          path: webhooks[6].name
+          value: validate.openobservegroups.openobserve.ai
+      - equal:
+          path: webhooks[6].rules[0].resources
+          value: [openobservegroups]
+      - equal:
+          path: webhooks[6].rules[0].operations
+          value: [CREATE, UPDATE]
+  - it: renders the identity CRDs, kept on uninstall
+    templates:
+      - templates/crds/o2ingestiontokens.yaml
+      - templates/crds/o2openobserveserviceaccounts.yaml
+      - templates/crds/o2openobserveroles.yaml
+      - templates/crds/o2openobservegroups.yaml
+    asserts:
+      - isKind:
+          of: CustomResourceDefinition
+      - equal:
+          path: spec.group
+          value: openobserve.ai
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+  - it: names the identity CRD kinds apart from core ServiceAccount and RBAC Role
+    template: templates/crds/o2openobserveserviceaccounts.yaml
+    asserts:
+      - equal:
+          path: spec.names.kind
+          value: OpenObserveServiceAccount
+      - equal:
+          path: spec.names.shortNames
+          value: [o2sa]
+  - it: names the IngestionToken CRD
+    template: templates/crds/o2ingestiontokens.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: ingestiontokens.openobserve.ai
+      - equal:
+          path: spec.names.kind
+          value: IngestionToken

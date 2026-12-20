@@ -46,6 +46,7 @@ data:
   O2_ALLOWED_ENDPOINTS: {{ join "," .allowedEndpoints | quote }}
   O2_ALLOW_ANY_ENDPOINT: {{ .allowAnyEndpoint | toString | quote }}
   O2_ALLOW_INSECURE_ENDPOINTS: {{ .allowInsecureEndpoints | toString | quote }}
+  O2_ENABLE_IDENTITY_KINDS: {{ join "," .identityKinds | quote }}
   O2_PROMRULE_CROSS_NAMESPACE_BINDINGS: {{ join "," .promruleCrossNamespaceBindings | quote }}
   {{- if .clusterName }}
   CLUSTER_NAME: {{ .clusterName | quote }}
