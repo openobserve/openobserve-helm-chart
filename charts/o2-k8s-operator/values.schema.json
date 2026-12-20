@@ -86,6 +86,9 @@
         "secretsClusterWide": {
           "type": "boolean"
         },
+        "secretsWrite": {
+          "type": "boolean"
+        },
         "secretNamespaces": {
           "type": "array",
           "items": {
@@ -193,6 +196,34 @@
               "minimum": 1
             },
             "synthetic": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "anomalyAlert": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "downtime": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "regexPattern": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "streamPatternAssociation": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "oncallTeam": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "oncallOwnershipRule": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "incidentIntegration": {
               "type": "integer",
               "minimum": 1
             }

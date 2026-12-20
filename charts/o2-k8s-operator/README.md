@@ -1,7 +1,7 @@
 # o2-k8s-operator Helm chart
 
 Installs the [OpenObserve Kubernetes operator](https://github.com/openobserve/o2-k8s-operator):
-the fourteen `openobserve.ai` CRDs, the operator Deployment, its RBAC, and the
+the twenty-one `openobserve.ai` CRDs, the operator Deployment, its RBAC, and the
 validating admission webhook. The operator turns `Config`, `Alert`,
 `AlertTemplate`, `Destination`, `Function`, `Pipeline`, `Dashboard`,
 `PrometheusRuleBinding`, `Folder`, `Stream`, `SavedView`, `CompositeAlert`,
@@ -108,6 +108,14 @@ by name (`get` only):
   [Security](https://github.com/openobserve/o2-k8s-operator/blob/main/docs/guides/security.md#hardened-secret-access)). A `Config`
   without access goes `Ready=False` with a `forbidden` error.
 
+Writing Secrets is off by default (least privilege). Only IncidentIntegration
+needs it, to store its token in a Secret it creates and owns. The chart always
+defines the ClusterRole `<fullname>-secrets-write` (`create` and `update` on
+Secrets) but binds it only with `rbac.secretsWrite=true`: cluster-wide with
+`rbac.secretsClusterWide=true`, otherwise a Role and RoleBinding per namespace in
+`rbac.secretNamespaces`. Without it an IncidentIntegration with `tokenSecretRef`
+reports `SecretWriteForbidden` and creates nothing in OpenObserve.
+
 ## Values
 
 `values.schema.json` validates every value and rejects unknown top-level keys.
@@ -127,6 +135,7 @@ by name (`get` only):
 | `serviceAccount.annotations` | `{}` | |
 | `rbac.secretsClusterWide` | `true` | Bind `get` on Secrets cluster-wide |
 | `rbac.secretNamespaces` | `[]` | With `secretsClusterWide=false`: namespaces that get a Secret Role and RoleBinding |
+| `rbac.secretsWrite` | `false` | Bind `create` and `update` on Secrets (`<fullname>-secrets-write`, scoped like the read grant); off by default, needed only for IncidentIntegration token Secrets |
 | `leaderElection.enabled` | `true` | `--leader-elect`; keep on with more than one replica |
 | `config.allowedEndpoints` | `[]` | `O2_ALLOWED_ENDPOINTS`: URL prefixes a `Config` endpoint must match. Required |
 | `config.allowAnyEndpoint` | `false` | `O2_ALLOW_ANY_ENDPOINT`: accept any endpoint |
@@ -134,7 +143,7 @@ by name (`get` only):
 | `config.promruleCrossNamespaceBindings` | `[]` | `O2_PROMRULE_CROSS_NAMESPACE_BINDINGS`: namespaces whose bindings may read other namespaces' rules (`*` for all) |
 | `config.maxResponseBytes` | `67108864` | `O2_MAX_RESPONSE_BYTES` |
 | `config.logLevel` | `info` | `O2OPERATOR_LOG_LEVEL`: `error`, `info`, `debug`, `debug2` or an integer |
-| `config.concurrency.{alert,template,destination,pipeline,function,config,dashboard,promrule,folder,stream,savedView,compositeAlert,slo,synthetic}` | `1` | `*_CONTROLLER_CONCURRENCY` |
+| `config.concurrency.{alert,template,destination,pipeline,function,config,dashboard,promrule,folder,stream,savedView,compositeAlert,slo,synthetic,anomalyAlert,downtime,regexPattern,streamPatternAssociation,oncallTeam,oncallOwnershipRule,incidentIntegration}` | `1` | `*_CONTROLLER_CONCURRENCY` |
 | `config.rateLimit.rps` | `10` | `O2_RATE_LIMIT_RPS`, per OpenObserve endpoint |
 | `config.rateLimit.burst` | `20` | `O2_RATE_LIMIT_BURST` |
 | `config.http.timeout` | `30s` | `O2_HTTP_TIMEOUT` |

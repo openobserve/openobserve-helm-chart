@@ -26,6 +26,13 @@ rules:
   - compositealerts
   - slos
   - synthetics
+  - anomalyalerts
+  - downtimes
+  - regexpatterns
+  - streampatternassociations
+  - oncallteams
+  - oncallownershiprules
+  - incidentintegrations
   verbs:
   - get
   - list
@@ -49,6 +56,13 @@ rules:
   - compositealerts/status
   - slos/status
   - synthetics/status
+  - anomalyalerts/status
+  - downtimes/status
+  - regexpatterns/status
+  - streampatternassociations/status
+  - oncallteams/status
+  - oncallownershiprules/status
+  - incidentintegrations/status
   verbs:
   - update
 # Finalizer changes where the OwnerReferencesPermissionEnforcement admission plugin is on
@@ -69,6 +83,13 @@ rules:
   - compositealerts/finalizers
   - slos/finalizers
   - synthetics/finalizers
+  - anomalyalerts/finalizers
+  - downtimes/finalizers
+  - regexpatterns/finalizers
+  - streampatternassociations/finalizers
+  - oncallteams/finalizers
+  - oncallownershiprules/finalizers
+  - incidentintegrations/finalizers
   verbs:
   - update
 # cmd/operator clusterID reads kube-system's UID when CLUSTER_NAME is unset
@@ -183,6 +204,76 @@ subjects:
 - kind: ServiceAccount
   name: {{ $sa }}
   namespace: {{ $.Release.Namespace }}
+{{- end }}
+{{- end }}
+---
+# Unbound unless rbac.secretsWrite: IncidentIntegration writes its token to a Secret it creates and owns, never another
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $fullname }}-secrets-write
+  labels:
+    {{- include "o2-k8s-operator.labels" . | nindent 4 }}
+rules:
+- apiGroups:
+  - ""
+  resources:
+  - secrets
+  verbs:
+  - create
+  - update
+{{- if .Values.rbac.secretsWrite }}
+{{- if .Values.rbac.secretsClusterWide }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $fullname }}-secrets-write
+  labels:
+    {{- include "o2-k8s-operator.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $fullname }}-secrets-write
+subjects:
+- kind: ServiceAccount
+  name: {{ $sa }}
+  namespace: {{ .Release.Namespace }}
+{{- else }}
+{{- range .Values.rbac.secretNamespaces }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $fullname }}-secrets-write
+  namespace: {{ . }}
+  labels:
+    {{- include "o2-k8s-operator.labels" $ | nindent 4 }}
+rules:
+- apiGroups:
+  - ""
+  resources:
+  - secrets
+  verbs:
+  - create
+  - update
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $fullname }}-secrets-write
+  namespace: {{ . }}
+  labels:
+    {{- include "o2-k8s-operator.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $fullname }}-secrets-write
+subjects:
+- kind: ServiceAccount
+  name: {{ $sa }}
+  namespace: {{ $.Release.Namespace }}
+{{- end }}
 {{- end }}
 {{- end }}
 ---

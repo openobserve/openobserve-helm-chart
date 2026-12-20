@@ -14,13 +14,13 @@ tests:
           path: rules
           value:
             - apiGroups: [openobserve.ai]
-              resources: [configs, alerts, alerttemplates, dashboards, destinations, functions, pipelines, prometheusrulebindings, folders, streams, savedviews, compositealerts, slos, synthetics]
+              resources: [configs, alerts, alerttemplates, dashboards, destinations, functions, pipelines, prometheusrulebindings, folders, streams, savedviews, compositealerts, slos, synthetics, anomalyalerts, downtimes, regexpatterns, streampatternassociations, oncallteams, oncallownershiprules, incidentintegrations]
               verbs: [get, list, watch, update]
             - apiGroups: [openobserve.ai]
-              resources: [configs/status, alerts/status, alerttemplates/status, dashboards/status, destinations/status, functions/status, pipelines/status, prometheusrulebindings/status, folders/status, streams/status, savedviews/status, compositealerts/status, slos/status, synthetics/status]
+              resources: [configs/status, alerts/status, alerttemplates/status, dashboards/status, destinations/status, functions/status, pipelines/status, prometheusrulebindings/status, folders/status, streams/status, savedviews/status, compositealerts/status, slos/status, synthetics/status, anomalyalerts/status, downtimes/status, regexpatterns/status, streampatternassociations/status, oncallteams/status, oncallownershiprules/status, incidentintegrations/status]
               verbs: [update]
             - apiGroups: [openobserve.ai]
-              resources: [configs/finalizers, alerts/finalizers, alerttemplates/finalizers, dashboards/finalizers, destinations/finalizers, functions/finalizers, pipelines/finalizers, prometheusrulebindings/finalizers, folders/finalizers, streams/finalizers, savedviews/finalizers, compositealerts/finalizers, slos/finalizers, synthetics/finalizers]
+              resources: [configs/finalizers, alerts/finalizers, alerttemplates/finalizers, dashboards/finalizers, destinations/finalizers, functions/finalizers, pipelines/finalizers, prometheusrulebindings/finalizers, folders/finalizers, streams/finalizers, savedviews/finalizers, compositealerts/finalizers, slos/finalizers, synthetics/finalizers, anomalyalerts/finalizers, downtimes/finalizers, regexpatterns/finalizers, streampatternassociations/finalizers, oncallteams/finalizers, oncallownershiprules/finalizers, incidentintegrations/finalizers]
               verbs: [update]
             - apiGroups: [""]
               resources: [namespaces]
@@ -68,7 +68,7 @@ tests:
       rbac.secretsClusterWide: false
     asserts:
       - hasDocuments:
-          count: 4
+          count: 5
       - notContains:
           path: rules
           content:
@@ -81,7 +81,7 @@ tests:
       rbac.secretNamespaces: [team-a, team-b]
     asserts:
       - hasDocuments:
-          count: 8
+          count: 9
       - containsDocument:
           kind: Role
           apiVersion: rbac.authorization.k8s.io/v1
@@ -106,7 +106,7 @@ tests:
       rbac.secretNamespaces: [team-a]
     asserts:
       - hasDocuments:
-          count: 6
+          count: 7
   - it: limits the leader-election Role to leases
     documentSelector:
       path: kind
@@ -118,3 +118,57 @@ tests:
             - apiGroups: [coordination.k8s.io]
               resources: [leases]
               verbs: [get, create, update]
+  - it: defines the secrets-write ClusterRole but binds nothing by default
+    asserts:
+      - containsDocument:
+          kind: ClusterRole
+          apiVersion: rbac.authorization.k8s.io/v1
+          name: o2-k8s-operator-secrets-write
+          any: true
+      - equal:
+          path: rules
+          value:
+            - apiGroups: [""]
+              resources: [secrets]
+              verbs: [create, update]
+        documentIndex: 4
+      - notEqual:
+          path: roleRef.name
+          value: o2-k8s-operator-secrets-write
+        documentSelector:
+          path: kind
+          value: ClusterRoleBinding
+          matchMany: true
+      - hasDocuments:
+          count: 7
+  - it: binds Secret writes cluster-wide with secretsWrite true
+    set:
+      rbac.secretsWrite: true
+    asserts:
+      - hasDocuments:
+          count: 8
+      - containsDocument:
+          kind: ClusterRoleBinding
+          apiVersion: rbac.authorization.k8s.io/v1
+          name: o2-k8s-operator-secrets-write
+          any: true
+  - it: scopes Secret writes like the reads with secretsClusterWide false
+    set:
+      rbac.secretsWrite: true
+      rbac.secretsClusterWide: false
+      rbac.secretNamespaces: [team-a]
+    asserts:
+      - hasDocuments:
+          count: 9
+      - containsDocument:
+          kind: Role
+          apiVersion: rbac.authorization.k8s.io/v1
+          name: o2-k8s-operator-secrets-write
+          namespace: team-a
+          any: true
+      - containsDocument:
+          kind: RoleBinding
+          apiVersion: rbac.authorization.k8s.io/v1
+          name: o2-k8s-operator-secrets-write
+          namespace: team-a
+          any: true

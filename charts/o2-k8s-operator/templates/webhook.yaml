@@ -92,7 +92,14 @@ webhooks:
   (list "savedviews" "openobservesavedview" (list "CREATE" "UPDATE"))
   (list "compositealerts" "openobservecompositealert" (list "CREATE" "UPDATE"))
   (list "slos" "openobserveslo" (list "CREATE" "UPDATE"))
-  (list "synthetics" "openobservesynthetic" (list "CREATE" "UPDATE")) }}
+  (list "synthetics" "openobservesynthetic" (list "CREATE" "UPDATE"))
+  (list "anomalyalerts" "openobserveanomalyalert" (list "CREATE" "UPDATE"))
+  (list "downtimes" "openobservedowntime" (list "CREATE" "UPDATE"))
+  (list "regexpatterns" "openobserveregexpattern" (list "CREATE" "UPDATE"))
+  (list "streampatternassociations" "openobservestreampatternassociation" (list "CREATE" "UPDATE"))
+  (list "oncallteams" "openobserveoncallteam" (list "CREATE" "UPDATE"))
+  (list "oncallownershiprules" "openobserveoncallownershiprule" (list "CREATE" "UPDATE"))
+  (list "incidentintegrations" "openobserveincidentintegration" (list "CREATE" "UPDATE")) }}
 {{- range $hooks }}
 - name: validate.{{ index . 0 }}.openobserve.ai
   clientConfig:

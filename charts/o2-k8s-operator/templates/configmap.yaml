@@ -21,6 +21,13 @@ data:
   COMPOSITEALERT_CONTROLLER_CONCURRENCY: {{ .concurrency.compositeAlert | quote }}
   SLO_CONTROLLER_CONCURRENCY: {{ .concurrency.slo | quote }}
   SYNTHETIC_CONTROLLER_CONCURRENCY: {{ .concurrency.synthetic | quote }}
+  ANOMALYALERT_CONTROLLER_CONCURRENCY: {{ .concurrency.anomalyAlert | quote }}
+  DOWNTIME_CONTROLLER_CONCURRENCY: {{ .concurrency.downtime | quote }}
+  REGEXPATTERN_CONTROLLER_CONCURRENCY: {{ .concurrency.regexPattern | quote }}
+  STREAMPATTERNASSOCIATION_CONTROLLER_CONCURRENCY: {{ .concurrency.streamPatternAssociation | quote }}
+  ONCALLTEAM_CONTROLLER_CONCURRENCY: {{ .concurrency.oncallTeam | quote }}
+  ONCALLOWNERSHIPRULE_CONTROLLER_CONCURRENCY: {{ .concurrency.oncallOwnershipRule | quote }}
+  INCIDENTINTEGRATION_CONTROLLER_CONCURRENCY: {{ .concurrency.incidentIntegration | quote }}
   O2_RATE_LIMIT_RPS: {{ .rateLimit.rps | quote }}
   O2_RATE_LIMIT_BURST: {{ .rateLimit.burst | quote }}
   O2_HTTP_TIMEOUT: {{ .http.timeout | quote }}
