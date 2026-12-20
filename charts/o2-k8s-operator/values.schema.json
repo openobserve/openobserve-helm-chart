@@ -132,6 +132,17 @@
             "pattern": "^[^,\\s]+$"
           }
         },
+        "orgKinds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["all", "OrgSettings", "AlertCalibrationConfig", "FleetSettings", "OncallRoutingConfig", "FleetConfig", "Fleet", "FleetToken"]
+          }
+        },
+        "orgKindsObserveOnly": {
+          "type": "boolean"
+        },
         "maxResponseBytes": {
           "type": "integer",
           "minimum": 1

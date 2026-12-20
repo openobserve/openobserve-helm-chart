@@ -65,6 +65,12 @@ config:
   # -- O2_PROMRULE_CROSS_NAMESPACE_BINDINGS: namespaces whose PrometheusRuleBindings may read PrometheusRules
   # from other namespaces through spec.namespaceSelector ("*" for all). Empty: own namespace only.
   promruleCrossNamespaceBindings: []
+  # -- O2_ENABLE_ORG_KINDS: org-wide kinds to turn on, ["all"] or kind names (OrgSettings, AlertCalibrationConfig,
+  # FleetSettings, OncallRoutingConfig, FleetConfig, Fleet, FleetToken). Off by default; a Config must also carry
+  # the annotation openobserve.ai/org-wide-kinds listing "org" before an org kind may use it.
+  orgKinds: []
+  # -- O2_ORG_KINDS_OBSERVE_ONLY: force Observe mode on every org kind: the singletons only read, the fleet kinds write nothing.
+  orgKindsObserveOnly: false
   # -- O2_MAX_RESPONSE_BYTES: largest OpenObserve response body read, in bytes (64 MiB).
   maxResponseBytes: 67108864
   # -- O2OPERATOR_LOG_LEVEL: error, info, debug, debug2, or an integer verbosity.

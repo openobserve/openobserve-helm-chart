@@ -125,6 +125,48 @@ rules:
   verbs:
   - create
   - patch
+# Org-wide kinds (opt-in, O2_ENABLE_ORG_KINDS): controllers and dormant stand-ins watch them; the singleton webhooks list them across namespaces
+- apiGroups:
+  - openobserve.ai
+  resources:
+  - orgsettings
+  - alertcalibrationconfigs
+  - fleetsettings
+  - oncallroutingconfigs
+  - fleetconfigs
+  - fleets
+  - fleettokens
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+# Org-wide kinds: r.Status().Update, including the dormant KindDisabled condition
+- apiGroups:
+  - openobserve.ai
+  resources:
+  - orgsettings/status
+  - alertcalibrationconfigs/status
+  - fleetsettings/status
+  - oncallroutingconfigs/status
+  - fleetconfigs/status
+  - fleets/status
+  - fleettokens/status
+  verbs:
+  - update
+# Org-wide kinds: finalizer changes where the OwnerReferencesPermissionEnforcement admission plugin is on
+- apiGroups:
+  - openobserve.ai
+  resources:
+  - orgsettings/finalizers
+  - alertcalibrationconfigs/finalizers
+  - fleetsettings/finalizers
+  - oncallroutingconfigs/finalizers
+  - fleetconfigs/finalizers
+  - fleets/finalizers
+  - fleettokens/finalizers
+  verbs:
+  - update
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding

@@ -141,6 +141,8 @@ reports `SecretWriteForbidden` and creates nothing in OpenObserve.
 | `config.allowAnyEndpoint` | `false` | `O2_ALLOW_ANY_ENDPOINT`: accept any endpoint |
 | `config.allowInsecureEndpoints` | `false` | `O2_ALLOW_INSECURE_ENDPOINTS`: allow `http://` and `tlsVerify: false` |
 | `config.promruleCrossNamespaceBindings` | `[]` | `O2_PROMRULE_CROSS_NAMESPACE_BINDINGS`: namespaces whose bindings may read other namespaces' rules (`*` for all) |
+| `config.orgKinds` | `[]` | `O2_ENABLE_ORG_KINDS`: org-wide kinds to turn on, `["all"]` or kind names (OrgSettings, AlertCalibrationConfig, FleetSettings, OncallRoutingConfig, FleetConfig, Fleet, FleetToken); off by default, and each Config must consent with the annotation `openobserve.ai/org-wide-kinds: org` |
+| `config.orgKindsObserveOnly` | `false` | `O2_ORG_KINDS_OBSERVE_ONLY`: force Observe mode on every org kind (the singletons only read, the fleet kinds write nothing) |
 | `config.maxResponseBytes` | `67108864` | `O2_MAX_RESPONSE_BYTES` |
 | `config.logLevel` | `info` | `O2OPERATOR_LOG_LEVEL`: `error`, `info`, `debug`, `debug2` or an integer |
 | `config.concurrency.{alert,template,destination,pipeline,function,config,dashboard,promrule,folder,stream,savedView,compositeAlert,slo,synthetic,anomalyAlert,downtime,regexPattern,streamPatternAssociation,oncallTeam,oncallOwnershipRule,incidentIntegration}` | `1` | `*_CONTROLLER_CONCURRENCY` |

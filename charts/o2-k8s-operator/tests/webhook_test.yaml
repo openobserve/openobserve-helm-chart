@@ -17,7 +17,7 @@ tests:
           value: o2-k8s-operator-validating-webhook
       - lengthEqual:
           path: webhooks
-          count: 20
+          count: 27
       - equal:
           path: webhooks[0].name
           value: validate.alerts.openobserve.ai
@@ -188,91 +188,91 @@ tests:
               resources: [synthetics]
               operations: [CREATE, UPDATE]
       - equal:
-          path: webhooks[13].name
+          path: webhooks[20].name
           value: validate.anomalyalerts.openobserve.ai
       - equal:
-          path: webhooks[13].clientConfig.service.path
+          path: webhooks[20].clientConfig.service.path
           value: /validate-openobserve-ai-v1alpha1-openobserveanomalyalert
       - equal:
-          path: webhooks[13].rules
+          path: webhooks[20].rules
           value:
             - apiGroups: [openobserve.ai]
               apiVersions: [v1alpha1]
               resources: [anomalyalerts]
               operations: [CREATE, UPDATE]
       - equal:
-          path: webhooks[14].name
+          path: webhooks[21].name
           value: validate.downtimes.openobserve.ai
       - equal:
-          path: webhooks[14].clientConfig.service.path
+          path: webhooks[21].clientConfig.service.path
           value: /validate-openobserve-ai-v1alpha1-openobservedowntime
       - equal:
-          path: webhooks[14].rules
+          path: webhooks[21].rules
           value:
             - apiGroups: [openobserve.ai]
               apiVersions: [v1alpha1]
               resources: [downtimes]
               operations: [CREATE, UPDATE]
       - equal:
-          path: webhooks[15].name
+          path: webhooks[22].name
           value: validate.regexpatterns.openobserve.ai
       - equal:
-          path: webhooks[15].clientConfig.service.path
+          path: webhooks[22].clientConfig.service.path
           value: /validate-openobserve-ai-v1alpha1-openobserveregexpattern
       - equal:
-          path: webhooks[15].rules
+          path: webhooks[22].rules
           value:
             - apiGroups: [openobserve.ai]
               apiVersions: [v1alpha1]
               resources: [regexpatterns]
               operations: [CREATE, UPDATE]
       - equal:
-          path: webhooks[16].name
+          path: webhooks[23].name
           value: validate.streampatternassociations.openobserve.ai
       - equal:
-          path: webhooks[16].clientConfig.service.path
+          path: webhooks[23].clientConfig.service.path
           value: /validate-openobserve-ai-v1alpha1-openobservestreampatternassociation
       - equal:
-          path: webhooks[16].rules
+          path: webhooks[23].rules
           value:
             - apiGroups: [openobserve.ai]
               apiVersions: [v1alpha1]
               resources: [streampatternassociations]
               operations: [CREATE, UPDATE]
       - equal:
-          path: webhooks[17].name
+          path: webhooks[24].name
           value: validate.oncallteams.openobserve.ai
       - equal:
-          path: webhooks[17].clientConfig.service.path
+          path: webhooks[24].clientConfig.service.path
           value: /validate-openobserve-ai-v1alpha1-openobserveoncallteam
       - equal:
-          path: webhooks[17].rules
+          path: webhooks[24].rules
           value:
             - apiGroups: [openobserve.ai]
               apiVersions: [v1alpha1]
               resources: [oncallteams]
               operations: [CREATE, UPDATE]
       - equal:
-          path: webhooks[18].name
+          path: webhooks[25].name
           value: validate.oncallownershiprules.openobserve.ai
       - equal:
-          path: webhooks[18].clientConfig.service.path
+          path: webhooks[25].clientConfig.service.path
           value: /validate-openobserve-ai-v1alpha1-openobserveoncallownershiprule
       - equal:
-          path: webhooks[18].rules
+          path: webhooks[25].rules
           value:
             - apiGroups: [openobserve.ai]
               apiVersions: [v1alpha1]
               resources: [oncallownershiprules]
               operations: [CREATE, UPDATE]
       - equal:
-          path: webhooks[19].name
+          path: webhooks[26].name
           value: validate.incidentintegrations.openobserve.ai
       - equal:
-          path: webhooks[19].clientConfig.service.path
+          path: webhooks[26].clientConfig.service.path
           value: /validate-openobserve-ai-v1alpha1-openobserveincidentintegration
       - equal:
-          path: webhooks[19].rules
+          path: webhooks[26].rules
           value:
             - apiGroups: [openobserve.ai]
               apiVersions: [v1alpha1]

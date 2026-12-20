@@ -1,0 +1,161 @@
+suite: org-wide kinds (OrgSettings, AlertCalibrationConfig, FleetSettings, OncallRoutingConfig, FleetConfig, Fleet, FleetToken)
+templates:
+  - templates/configmap.yaml
+  - templates/webhook.yaml
+  - templates/rbac.yaml
+  - templates/crds/o2orgsettings.yaml
+  - templates/crds/o2alertcalibrationconfigs.yaml
+  - templates/crds/o2fleetsettings.yaml
+  - templates/crds/o2oncallroutingconfigs.yaml
+  - templates/crds/o2fleetconfigs.yaml
+  - templates/crds/o2fleets.yaml
+  - templates/crds/o2fleettokens.yaml
+release:
+  name: o2-k8s-operator
+  namespace: o2-system
+tests:
+  - it: leaves every org kind off and observe-only off by default
+    template: templates/configmap.yaml
+    asserts:
+      - equal:
+          path: data.O2_ENABLE_ORG_KINDS
+          value: ""
+      - equal:
+          path: data.O2_ORG_KINDS_OBSERVE_ONLY
+          value: "false"
+  - it: renders the kinds config.orgKinds lists, comma-separated
+    template: templates/configmap.yaml
+    set:
+      config.orgKinds: [OrgSettings, FleetToken]
+      config.orgKindsObserveOnly: true
+    asserts:
+      - equal:
+          path: data.O2_ENABLE_ORG_KINDS
+          value: OrgSettings,FleetToken
+      - equal:
+          path: data.O2_ORG_KINDS_OBSERVE_ONLY
+          value: "true"
+  - it: accepts all
+    template: templates/configmap.yaml
+    set:
+      config.orgKinds: [all]
+    asserts:
+      - equal:
+          path: data.O2_ENABLE_ORG_KINDS
+          value: all
+  - it: rejects a kind it does not know
+    template: templates/configmap.yaml
+    set:
+      config.orgKinds: [Organization]
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/orgKinds/0': value must be one of"
+  - it: rejects observe-only given as a string
+    template: templates/configmap.yaml
+    set:
+      config.orgKindsObserveOnly: "yes"
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/orgKindsObserveOnly': got string, want boolean"
+  - it: registers a CREATE and UPDATE webhook for each org kind, right after synthetics
+    template: templates/webhook.yaml
+    documentSelector:
+      path: kind
+      value: ValidatingWebhookConfiguration
+    asserts:
+      - equal:
+          path: webhooks[12].name
+          value: validate.synthetics.openobserve.ai
+      - equal:
+          path: webhooks[13].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobserveorgsettings
+      - equal:
+          path: webhooks[13].rules
+          value:
+            - apiGroups: [openobserve.ai]
+              apiVersions: [v1alpha1]
+              resources: [orgsettings]
+              operations: [CREATE, UPDATE]
+      - equal:
+          path: webhooks[14].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobservealertcalibrationconfig
+      - equal:
+          path: webhooks[15].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobservefleetsettings
+      - equal:
+          path: webhooks[16].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobserveoncallroutingconfig
+      - equal:
+          path: webhooks[17].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobservefleetconfig
+      - equal:
+          path: webhooks[18].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobservefleet
+      - equal:
+          path: webhooks[19].name
+          value: validate.fleettokens.openobserve.ai
+      - equal:
+          path: webhooks[19].rules
+          value:
+            - apiGroups: [openobserve.ai]
+              apiVersions: [v1alpha1]
+              resources: [fleettokens]
+              operations: [CREATE, UPDATE]
+  - it: grants the org kinds, their status and their finalizers in the main ClusterRole
+    template: templates/rbac.yaml
+    documentIndex: 0
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups: [openobserve.ai]
+            resources: [orgsettings, alertcalibrationconfigs, fleetsettings, oncallroutingconfigs, fleetconfigs, fleets, fleettokens]
+            verbs: [get, list, watch, update]
+      - contains:
+          path: rules
+          content:
+            apiGroups: [openobserve.ai]
+            resources: [orgsettings/status, alertcalibrationconfigs/status, fleetsettings/status, oncallroutingconfigs/status, fleetconfigs/status, fleets/status, fleettokens/status]
+            verbs: [update]
+      - contains:
+          path: rules
+          content:
+            apiGroups: [openobserve.ai]
+            resources: [orgsettings/finalizers, alertcalibrationconfigs/finalizers, fleetsettings/finalizers, oncallroutingconfigs/finalizers, fleetconfigs/finalizers, fleets/finalizers, fleettokens/finalizers]
+            verbs: [update]
+  - it: renders the org kind CRDs, kept on uninstall
+    templates:
+      - templates/crds/o2orgsettings.yaml
+      - templates/crds/o2alertcalibrationconfigs.yaml
+      - templates/crds/o2fleetsettings.yaml
+      - templates/crds/o2oncallroutingconfigs.yaml
+      - templates/crds/o2fleetconfigs.yaml
+      - templates/crds/o2fleets.yaml
+      - templates/crds/o2fleettokens.yaml
+    asserts:
+      - isKind:
+          of: CustomResourceDefinition
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+  - it: renders the OrgSettings CRD with Enforce as the default policy and an immutable org
+    template: templates/crds/o2orgsettings.yaml
+    asserts:
+      - equal:
+          path: spec.names.singular
+          value: orgsetting
+      - equal:
+          path: spec.names.shortNames
+          value: [o2orgsettings]
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.managementPolicy.default
+          value: Enforce
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.org.x-kubernetes-validations[0].rule
+          value: self == oldSelf
+  - it: requires the FleetToken Secret, since the token is shown only once
+    template: templates/crds/o2fleettokens.yaml
+    asserts:
+      - contains:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.required
+          content: tokenSecretRef

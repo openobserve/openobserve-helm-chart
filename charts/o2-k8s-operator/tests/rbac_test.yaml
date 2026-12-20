@@ -35,6 +35,15 @@ tests:
             - apiGroups: [""]
               resources: [events]
               verbs: [create, patch]
+            - apiGroups: [openobserve.ai]
+              resources: [orgsettings, alertcalibrationconfigs, fleetsettings, oncallroutingconfigs, fleetconfigs, fleets, fleettokens]
+              verbs: [get, list, watch, update]
+            - apiGroups: [openobserve.ai]
+              resources: [orgsettings/status, alertcalibrationconfigs/status, fleetsettings/status, oncallroutingconfigs/status, fleetconfigs/status, fleets/status, fleettokens/status]
+              verbs: [update]
+            - apiGroups: [openobserve.ai]
+              resources: [orgsettings/finalizers, alertcalibrationconfigs/finalizers, fleetsettings/finalizers, oncallroutingconfigs/finalizers, fleetconfigs/finalizers, fleets/finalizers, fleettokens/finalizers]
+              verbs: [update]
   - it: keeps secrets out of the main ClusterRole
     documentIndex: 0
     asserts:
