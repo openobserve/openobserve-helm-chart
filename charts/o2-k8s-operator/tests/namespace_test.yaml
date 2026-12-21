@@ -1,0 +1,134 @@
+suite: every namespaced object is in the release namespace
+release:
+  name: o2-k8s-operator
+  namespace: o2-system
+set:
+  rbac.secretsClusterWide: true
+tests:
+  - it: puts the ServiceAccount, ConfigMap, Deployment, Services and PDB in the release namespace
+    templates:
+      - templates/serviceaccount.yaml
+      - templates/configmap.yaml
+      - templates/deployment.yaml
+      - templates/services.yaml
+      - templates/pdb.yaml
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: o2-system
+  - it: puts the leader-election Role and RoleBinding in the release namespace
+    template: templates/rbac.yaml
+    documentSelector:
+      path: metadata.name
+      value: o2-k8s-operator-leader-election
+      matchMany: true
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: o2-system
+  - it: binds the ServiceAccount of the release namespace
+    template: templates/rbac.yaml
+    documentSelector:
+      path: kind
+      value: ClusterRoleBinding
+      matchMany: true
+    asserts:
+      - equal:
+          path: subjects[0]
+          value:
+            kind: ServiceAccount
+            name: o2-k8s-operator
+            namespace: o2-system
+  - it: puts the generated webhook Secret in the release namespace
+    template: templates/webhook.yaml
+    documentSelector:
+      path: kind
+      value: Secret
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: o2-system
+  - it: puts the cert-manager Issuer and Certificate in the release namespace
+    template: templates/webhook.yaml
+    set:
+      webhook.certManager.enabled: true
+    documentSelector:
+      path: apiVersion
+      value: cert-manager.io/v1
+      matchMany: true
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: o2-system
+  - it: never hardcodes the manifests' o2operator namespace
+    templates:
+      - templates/serviceaccount.yaml
+      - templates/configmap.yaml
+      - templates/deployment.yaml
+      - templates/services.yaml
+      - templates/pdb.yaml
+    release:
+      namespace: team-observability
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: team-observability
+  - it: keeps a release namespace YAML reads as null a string
+    release:
+      namespace: "null"
+    templates:
+      - templates/serviceaccount.yaml
+      - templates/configmap.yaml
+      - templates/deployment.yaml
+      - templates/services.yaml
+      - templates/pdb.yaml
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: "null"
+  - it: binds the ServiceAccount of a release namespace YAML reads as null
+    release:
+      namespace: "null"
+    template: templates/rbac.yaml
+    documentSelector:
+      path: kind
+      value: ClusterRoleBinding
+      matchMany: true
+    asserts:
+      - equal:
+          path: subjects[0].namespace
+          value: "null"
+  - it: keeps release and chart names YAML reads as scalars strings in labels, selectors and names
+    release:
+      name: "true"
+    set:
+      nameOverride: "null"
+      fullnameOverride: "123"
+    templates:
+      - templates/serviceaccount.yaml
+      - templates/configmap.yaml
+      - templates/deployment.yaml
+      - templates/services.yaml
+      - templates/pdb.yaml
+      - templates/rbac.yaml
+      - templates/webhook.yaml
+    asserts:
+      - equal:
+          path: metadata.labels["app.kubernetes.io/instance"]
+          value: "true"
+      - equal:
+          path: metadata.labels["app.kubernetes.io/name"]
+          value: "null"
+  - it: names the Deployment and ServiceAccount after a numeric fullnameOverride as strings
+    release:
+      name: "true"
+    set:
+      fullnameOverride: "123"
+    templates:
+      - templates/deployment.yaml
+      - templates/serviceaccount.yaml
+      - templates/pdb.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: "123"

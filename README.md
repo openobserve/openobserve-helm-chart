@@ -6,6 +6,7 @@ Following charts are available in this repository:
 - [openobserve-standalone](charts/openobserve-standalone/README.md)
 - [openobserve-collector](charts/openobserve-collector/README.md)
 - [otel-fleet-collector](charts/otel-fleet-collector/README.md) — collectors managed by OpenObserve Fleet management (OpAMP)
+- [o2-k8s-operator](charts/o2-k8s-operator/README.md) — the OpenObserve Kubernetes operator: alerts, dashboards, pipelines and PrometheusRules as custom resources
 
 
 Add the repository to your helm installation:

@@ -1,0 +1,46 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "o2-k8s-operator.metricsServiceName" . }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "o2-k8s-operator.labels" . | nindent 4 }}
+    control-plane: controller-manager
+  {{- with merge (deepCopy (.Values.metrics.service.annotations | default dict)) (dict "prometheus.io/port" (toString .Values.metrics.port)) }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: ClusterIP
+  ports:
+  - name: metrics
+    port: {{ .Values.metrics.port }}
+    protocol: TCP
+    targetPort: metrics
+  - name: health
+    port: {{ .Values.healthPort }}
+    protocol: TCP
+    targetPort: health
+  selector:
+    {{- include "o2-k8s-operator.selectorLabels" . | nindent 4 }}
+    control-plane: controller-manager
+{{- if .Values.webhook.enabled }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "o2-k8s-operator.webhookServiceName" . }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "o2-k8s-operator.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+  - name: webhook
+    port: 443
+    protocol: TCP
+    targetPort: webhook-server
+  selector:
+    {{- include "o2-k8s-operator.selectorLabels" . | nindent 4 }}
+    control-plane: controller-manager
+{{- end }}

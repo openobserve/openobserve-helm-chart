@@ -1,0 +1,183 @@
+suite: operator settings ConfigMap
+templates:
+  - templates/configmap.yaml
+release:
+  name: o2-k8s-operator
+  namespace: o2-system
+tests:
+  - it: ships the secure defaults
+    asserts:
+      - equal:
+          path: metadata.name
+          value: o2-k8s-operator-config
+      - isSubset:
+          path: data
+          content:
+            O2_ALLOWED_ENDPOINTS: ""
+            O2_ALLOW_ANY_ENDPOINT: "false"
+            O2_ALLOW_INSECURE_ENDPOINTS: "false"
+            O2_PROMRULE_CROSS_NAMESPACE_BINDINGS: ""
+            O2_MAX_RESPONSE_BYTES: "67108864"
+            O2OPERATOR_LOG_LEVEL: info
+            O2_RATE_LIMIT_RPS: "10"
+            O2_RATE_LIMIT_BURST: "20"
+            O2_HTTP_TIMEOUT: 30s
+            ALERT_CONTROLLER_CONCURRENCY: "1"
+            PROMRULE_CONTROLLER_CONCURRENCY: "1"
+            RECONCILE_INTERVAL_SECONDS: "60"
+            PROMRULE_RECONCILE_INTERVAL_SECONDS: "60"
+            FOLDER_CONTROLLER_CONCURRENCY: "1"
+            STREAM_CONTROLLER_CONCURRENCY: "1"
+            SAVEDVIEW_CONTROLLER_CONCURRENCY: "1"
+            COMPOSITEALERT_CONTROLLER_CONCURRENCY: "1"
+            SLO_CONTROLLER_CONCURRENCY: "1"
+            SYNTHETIC_CONTROLLER_CONCURRENCY: "1"
+            ANOMALYALERT_CONTROLLER_CONCURRENCY: "1"
+            DOWNTIME_CONTROLLER_CONCURRENCY: "1"
+            REGEXPATTERN_CONTROLLER_CONCURRENCY: "1"
+            STREAMPATTERNASSOCIATION_CONTROLLER_CONCURRENCY: "1"
+            ONCALLTEAM_CONTROLLER_CONCURRENCY: "1"
+            ONCALLOWNERSHIPRULE_CONTROLLER_CONCURRENCY: "1"
+            INCIDENTINTEGRATION_CONTROLLER_CONCURRENCY: "1"
+            RESYNC_INTERVAL_SECONDS: "600"
+      - notExists:
+          path: data.O2_ORG_CACHE_TTL
+      - notExists:
+          path: data.CLUSTER_NAME
+      - notExists:
+          path: data.SKIP_STREAM_VALIDATION
+      - notExists:
+          path: data.SKIP_API_VALIDATION
+  - it: writes the endpoint policy and the other settings from values
+    set:
+      config.allowedEndpoints:
+        - https://a.example.com
+        - http://b.example.svc:5080
+      config.allowAnyEndpoint: true
+      config.allowInsecureEndpoints: true
+      config.promruleCrossNamespaceBindings: [monitoring, platform]
+      config.maxResponseBytes: 1048576
+      config.logLevel: debug2
+      config.concurrency.dashboard: 4
+      config.rateLimit.rps: 2.5
+      config.http.timeout: 1m
+      config.clusterName: prod-eu
+      config.skipStreamValidation: true
+      config.skipApiValidation: true
+      config.resyncIntervalSeconds: 0
+      config.orgCacheTTL: 10m
+      config.extraEnv:
+        FOO: bar
+        RETRIES: 3
+    asserts:
+      - isSubset:
+          path: data
+          content:
+            O2_ALLOWED_ENDPOINTS: https://a.example.com,http://b.example.svc:5080
+            O2_ALLOW_ANY_ENDPOINT: "true"
+            O2_ALLOW_INSECURE_ENDPOINTS: "true"
+            O2_PROMRULE_CROSS_NAMESPACE_BINDINGS: monitoring,platform
+            O2_MAX_RESPONSE_BYTES: "1048576"
+            O2OPERATOR_LOG_LEVEL: debug2
+            DASHBOARD_CONTROLLER_CONCURRENCY: "4"
+            O2_RATE_LIMIT_RPS: "2.5"
+            O2_HTTP_TIMEOUT: 1m
+            CLUSTER_NAME: prod-eu
+            SKIP_STREAM_VALIDATION: "true"
+            SKIP_API_VALIDATION: "true"
+            RESYNC_INTERVAL_SECONDS: "0"
+            O2_ORG_CACHE_TTL: 10m
+            FOO: bar
+            RETRIES: "3"
+  - it: gives every controller its own concurrency setting
+    set:
+      config.concurrency.alert: 2
+      config.concurrency.template: 3
+      config.concurrency.destination: 4
+      config.concurrency.pipeline: 5
+      config.concurrency.function: 6
+      config.concurrency.config: 7
+      config.concurrency.dashboard: 8
+      config.concurrency.promrule: 9
+      config.concurrency.folder: 10
+      config.concurrency.stream: 11
+      config.concurrency.savedView: 12
+      config.concurrency.compositeAlert: 13
+      config.concurrency.slo: 14
+      config.concurrency.synthetic: 15
+      config.concurrency.anomalyAlert: 16
+      config.concurrency.downtime: 17
+      config.concurrency.regexPattern: 18
+      config.concurrency.streamPatternAssociation: 19
+      config.concurrency.oncallTeam: 20
+      config.concurrency.oncallOwnershipRule: 21
+      config.concurrency.incidentIntegration: 22
+    asserts:
+      - isSubset:
+          path: data
+          content:
+            ALERT_CONTROLLER_CONCURRENCY: "2"
+            TEMPLATE_CONTROLLER_CONCURRENCY: "3"
+            DESTINATION_CONTROLLER_CONCURRENCY: "4"
+            PIPELINE_CONTROLLER_CONCURRENCY: "5"
+            FUNCTION_CONTROLLER_CONCURRENCY: "6"
+            CONFIG_CONTROLLER_CONCURRENCY: "7"
+            DASHBOARD_CONTROLLER_CONCURRENCY: "8"
+            PROMRULE_CONTROLLER_CONCURRENCY: "9"
+            FOLDER_CONTROLLER_CONCURRENCY: "10"
+            STREAM_CONTROLLER_CONCURRENCY: "11"
+            SAVEDVIEW_CONTROLLER_CONCURRENCY: "12"
+            COMPOSITEALERT_CONTROLLER_CONCURRENCY: "13"
+            SLO_CONTROLLER_CONCURRENCY: "14"
+            SYNTHETIC_CONTROLLER_CONCURRENCY: "15"
+            ANOMALYALERT_CONTROLLER_CONCURRENCY: "16"
+            DOWNTIME_CONTROLLER_CONCURRENCY: "17"
+            REGEXPATTERN_CONTROLLER_CONCURRENCY: "18"
+            STREAMPATTERNASSOCIATION_CONTROLLER_CONCURRENCY: "19"
+            ONCALLTEAM_CONTROLLER_CONCURRENCY: "20"
+            ONCALLOWNERSHIPRULE_CONTROLLER_CONCURRENCY: "21"
+            INCIDENTINTEGRATION_CONTROLLER_CONCURRENCY: "22"
+  - it: maps allowAnyEndpoint alone to O2_ALLOW_ANY_ENDPOINT
+    set:
+      config.allowAnyEndpoint: true
+      config.allowInsecureEndpoints: false
+    asserts:
+      - isSubset:
+          path: data
+          content:
+            O2_ALLOW_ANY_ENDPOINT: "true"
+            O2_ALLOW_INSECURE_ENDPOINTS: "false"
+  - it: maps allowInsecureEndpoints alone to O2_ALLOW_INSECURE_ENDPOINTS
+    set:
+      config.allowAnyEndpoint: false
+      config.allowInsecureEndpoints: true
+    asserts:
+      - isSubset:
+          path: data
+          content:
+            O2_ALLOW_ANY_ENDPOINT: "false"
+            O2_ALLOW_INSECURE_ENDPOINTS: "true"
+  - it: refuses an extraEnv variable that overrides the endpoint policy
+    values:
+      - ../values-production.yaml
+    set:
+      config.extraEnv:
+        O2_ALLOW_ANY_ENDPOINT: true
+    asserts:
+      - failedTemplate:
+          errorMessage: config.extraEnv.O2_ALLOW_ANY_ENDPOINT is set by the chart; use the matching config.* value instead
+  - it: refuses an extraEnv variable the chart sets only when its value is set
+    set:
+      config.extraEnv:
+        CLUSTER_NAME: prod-eu
+    asserts:
+      - failedTemplate:
+          errorMessage: config.extraEnv.CLUSTER_NAME is set by the chart; use the matching config.* value instead
+  - it: writes each extraEnv variable once, as a string key
+    set:
+      config.extraEnv:
+        "true": "yes"
+    asserts:
+      - equal:
+          path: data["true"]
+          value: "yes"

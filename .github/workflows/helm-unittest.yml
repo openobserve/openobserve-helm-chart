@@ -31,3 +31,11 @@ jobs:
             helm dependency build "$d"
             helm unittest "$d"
           done
+
+      - name: Run chart script tests
+        run: |
+          for t in charts/*/scripts/*_test.sh; do
+            [ -e "$t" ] || continue
+            echo "== $t"
+            bash "$t"
+          done

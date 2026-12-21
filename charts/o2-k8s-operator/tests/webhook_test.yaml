@@ -1,0 +1,594 @@
+suite: admission webhook and its certificate
+templates:
+  - templates/webhook.yaml
+  - templates/services.yaml
+release:
+  name: o2-k8s-operator
+  namespace: o2-system
+tests:
+  - it: registers the eight webhooks of manifests/04-webhook.yaml
+    template: templates/webhook.yaml
+    documentSelector:
+      path: kind
+      value: ValidatingWebhookConfiguration
+    asserts:
+      - equal:
+          path: metadata.name
+          value: o2-k8s-operator-validating-webhook
+      - lengthEqual:
+          path: webhooks
+          count: 31
+      - equal:
+          path: webhooks[0].name
+          value: validate.alerts.openobserve.ai
+      - equal:
+          path: webhooks[0].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobservealert
+      - equal:
+          path: webhooks[0].rules
+          value:
+            - apiGroups: [openobserve.ai]
+              apiVersions: [v1alpha1]
+              resources: [alerts]
+              operations: [CREATE, UPDATE, DELETE]
+      - equal:
+          path: webhooks[1].name
+          value: validate.pipelines.openobserve.ai
+      - equal:
+          path: webhooks[1].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobservepipeline
+      - equal:
+          path: webhooks[1].rules
+          value:
+            - apiGroups: [openobserve.ai]
+              apiVersions: [v1alpha1]
+              resources: [pipelines]
+              operations: [CREATE, UPDATE, DELETE]
+      - equal:
+          path: webhooks[2].name
+          value: validate.configs.openobserve.ai
+      - equal:
+          path: webhooks[2].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-config
+      - equal:
+          path: webhooks[2].rules
+          value:
+            - apiGroups: [openobserve.ai]
+              apiVersions: [v1alpha1]
+              resources: [configs]
+              operations: [CREATE, UPDATE, DELETE]
+      - equal:
+          path: webhooks[7].name
+          value: validate.functions.openobserve.ai
+      - equal:
+          path: webhooks[7].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobservefunction
+      - equal:
+          path: webhooks[7].rules
+          value:
+            - apiGroups: [openobserve.ai]
+              apiVersions: [v1alpha1]
+              resources: [functions]
+              operations: [CREATE, UPDATE, DELETE]
+      - equal:
+          path: webhooks[8].name
+          value: validate.alerttemplates.openobserve.ai
+      - equal:
+          path: webhooks[8].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobservealerttemplate
+      - equal:
+          path: webhooks[8].rules
+          value:
+            - apiGroups: [openobserve.ai]
+              apiVersions: [v1alpha1]
+              resources: [alerttemplates]
+              operations: [CREATE, UPDATE, DELETE]
+      - equal:
+          path: webhooks[9].name
+          value: validate.destinations.openobserve.ai
+      - equal:
+          path: webhooks[9].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobservedestination
+      - equal:
+          path: webhooks[9].rules
+          value:
+            - apiGroups: [openobserve.ai]
+              apiVersions: [v1alpha1]
+              resources: [destinations]
+              operations: [CREATE, UPDATE, DELETE]
+      - equal:
+          path: webhooks[10].name
+          value: validate.dashboards.openobserve.ai
+      - equal:
+          path: webhooks[10].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobservedashboard
+      - equal:
+          path: webhooks[10].rules
+          value:
+            - apiGroups: [openobserve.ai]
+              apiVersions: [v1alpha1]
+              resources: [dashboards]
+              operations: [CREATE, UPDATE, DELETE]
+      - equal:
+          path: webhooks[11].name
+          value: validate.folders.openobserve.ai
+      - equal:
+          path: webhooks[11].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobservefolder
+      - equal:
+          path: webhooks[11].rules
+          value:
+            - apiGroups: [openobserve.ai]
+              apiVersions: [v1alpha1]
+              resources: [folders]
+              operations: [CREATE, UPDATE]
+      - equal:
+          path: webhooks[12].name
+          value: validate.streams.openobserve.ai
+      - equal:
+          path: webhooks[12].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobservestream
+      - equal:
+          path: webhooks[12].rules
+          value:
+            - apiGroups: [openobserve.ai]
+              apiVersions: [v1alpha1]
+              resources: [streams]
+              operations: [CREATE, UPDATE]
+      - equal:
+          path: webhooks[13].name
+          value: validate.savedviews.openobserve.ai
+      - equal:
+          path: webhooks[13].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobservesavedview
+      - equal:
+          path: webhooks[13].rules
+          value:
+            - apiGroups: [openobserve.ai]
+              apiVersions: [v1alpha1]
+              resources: [savedviews]
+              operations: [CREATE, UPDATE]
+      - equal:
+          path: webhooks[14].name
+          value: validate.compositealerts.openobserve.ai
+      - equal:
+          path: webhooks[14].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobservecompositealert
+      - equal:
+          path: webhooks[14].rules
+          value:
+            - apiGroups: [openobserve.ai]
+              apiVersions: [v1alpha1]
+              resources: [compositealerts]
+              operations: [CREATE, UPDATE]
+      - equal:
+          path: webhooks[15].name
+          value: validate.slos.openobserve.ai
+      - equal:
+          path: webhooks[15].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobserveslo
+      - equal:
+          path: webhooks[15].rules
+          value:
+            - apiGroups: [openobserve.ai]
+              apiVersions: [v1alpha1]
+              resources: [slos]
+              operations: [CREATE, UPDATE]
+      - equal:
+          path: webhooks[16].name
+          value: validate.synthetics.openobserve.ai
+      - equal:
+          path: webhooks[16].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobservesynthetic
+      - equal:
+          path: webhooks[16].rules
+          value:
+            - apiGroups: [openobserve.ai]
+              apiVersions: [v1alpha1]
+              resources: [synthetics]
+              operations: [CREATE, UPDATE]
+      - equal:
+          path: webhooks[24].name
+          value: validate.anomalyalerts.openobserve.ai
+      - equal:
+          path: webhooks[24].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobserveanomalyalert
+      - equal:
+          path: webhooks[24].rules
+          value:
+            - apiGroups: [openobserve.ai]
+              apiVersions: [v1alpha1]
+              resources: [anomalyalerts]
+              operations: [CREATE, UPDATE]
+      - equal:
+          path: webhooks[25].name
+          value: validate.downtimes.openobserve.ai
+      - equal:
+          path: webhooks[25].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobservedowntime
+      - equal:
+          path: webhooks[25].rules
+          value:
+            - apiGroups: [openobserve.ai]
+              apiVersions: [v1alpha1]
+              resources: [downtimes]
+              operations: [CREATE, UPDATE]
+      - equal:
+          path: webhooks[26].name
+          value: validate.regexpatterns.openobserve.ai
+      - equal:
+          path: webhooks[26].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobserveregexpattern
+      - equal:
+          path: webhooks[26].rules
+          value:
+            - apiGroups: [openobserve.ai]
+              apiVersions: [v1alpha1]
+              resources: [regexpatterns]
+              operations: [CREATE, UPDATE]
+      - equal:
+          path: webhooks[27].name
+          value: validate.streampatternassociations.openobserve.ai
+      - equal:
+          path: webhooks[27].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobservestreampatternassociation
+      - equal:
+          path: webhooks[27].rules
+          value:
+            - apiGroups: [openobserve.ai]
+              apiVersions: [v1alpha1]
+              resources: [streampatternassociations]
+              operations: [CREATE, UPDATE]
+      - equal:
+          path: webhooks[28].name
+          value: validate.oncallteams.openobserve.ai
+      - equal:
+          path: webhooks[28].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobserveoncallteam
+      - equal:
+          path: webhooks[28].rules
+          value:
+            - apiGroups: [openobserve.ai]
+              apiVersions: [v1alpha1]
+              resources: [oncallteams]
+              operations: [CREATE, UPDATE]
+      - equal:
+          path: webhooks[29].name
+          value: validate.oncallownershiprules.openobserve.ai
+      - equal:
+          path: webhooks[29].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobserveoncallownershiprule
+      - equal:
+          path: webhooks[29].rules
+          value:
+            - apiGroups: [openobserve.ai]
+              apiVersions: [v1alpha1]
+              resources: [oncallownershiprules]
+              operations: [CREATE, UPDATE]
+      - equal:
+          path: webhooks[30].name
+          value: validate.incidentintegrations.openobserve.ai
+      - equal:
+          path: webhooks[30].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobserveincidentintegration
+      - equal:
+          path: webhooks[30].rules
+          value:
+            - apiGroups: [openobserve.ai]
+              apiVersions: [v1alpha1]
+              resources: [incidentintegrations]
+              operations: [CREATE, UPDATE]
+      - equal:
+          path: webhooks[*].failurePolicy
+          value: Fail
+      - equal:
+          path: webhooks[*].timeoutSeconds
+          value: 10
+      - equal:
+          path: webhooks[*].sideEffects
+          value: None
+      - equal:
+          path: webhooks[*].admissionReviewVersions
+          value: [v1, v1beta1]
+  - it: points every webhook at the webhook Service in the release namespace
+    template: templates/webhook.yaml
+    documentSelector:
+      path: kind
+      value: ValidatingWebhookConfiguration
+    asserts:
+      - equal:
+          path: webhooks[*].clientConfig.service.name
+          value: o2-k8s-operator-webhook
+      - equal:
+          path: webhooks[*].clientConfig.service.namespace
+          value: o2-system
+  - it: honours failurePolicy and timeoutSeconds
+    template: templates/webhook.yaml
+    set:
+      webhook.failurePolicy: Ignore
+      webhook.timeoutSeconds: 5
+    documentSelector:
+      path: kind
+      value: ValidatingWebhookConfiguration
+    asserts:
+      - equal:
+          path: webhooks[30].failurePolicy
+          value: Ignore
+      - equal:
+          path: webhooks[30].timeoutSeconds
+          value: 5
+  - it: generates a CA and a serving certificate on a first install
+    template: templates/webhook.yaml
+    documentSelector:
+      path: kind
+      value: Secret
+    asserts:
+      - isKind:
+          of: Secret
+      - equal:
+          path: metadata.name
+          value: o2-k8s-operator-webhook-cert
+      - equal:
+          path: type
+          value: kubernetes.io/tls
+      - matchRegex:
+          path: data["ca.crt"]
+          pattern: ^LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0t
+      - matchRegex:
+          path: data["tls.crt"]
+          pattern: ^LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0t
+      - matchRegex:
+          path: data["tls.key"]
+          pattern: ^LS0tLS1CRUdJTiBSU0EgUFJJVkFURSBLRVktLS0tL
+  - it: sets a PEM caBundle on every webhook on a first install
+    template: templates/webhook.yaml
+    documentSelector:
+      path: kind
+      value: ValidatingWebhookConfiguration
+    asserts:
+      - matchRegex:
+          path: webhooks[*].clientConfig.caBundle
+          pattern: ^LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0t
+      - notExists:
+          path: metadata.annotations
+  - it: reuses the Secret in the cluster on upgrade, and caBundle equals its CA
+    template: templates/webhook.yaml
+    kubernetesProvider: &existingCert
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret # test fixture gitleaks:allow
+          metadata:
+            name: o2-k8s-operator-webhook-cert
+            namespace: o2-system
+          data: &storedCert
+            # a self-signed test certificate and its throwaway EC key
+            ca.crt: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJsVENDQVR5Z0F3SUJBZ0lVS2Z2ZnBLdW5ReEZkdklYSE1SaTdDL0RaYzBNd0NnWUlLb1pJemowRUF3SXcKTURFdU1Dd0dBMVVFQXd3bGJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN1YnpJdGMzbHpkR1Z0TG5OMgpZekFnRncweU5qRXlNakV3TkRRNE1qVmFHQTh5TVRJMk1URXlOekEwTkRneU5Wb3dNREV1TUN3R0ExVUVBd3dsCmJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN1YnpJdGMzbHpkR1Z0TG5OMll6QlpNQk1HQnlxR1NNNDkKQWdFR0NDcUdTTTQ5QXdFSEEwSUFCTW9qc2hHUXRLR0Y4ekozeE40TVU5OWdzQ0NCSHNoYkMrVklFNThFc2VFVgp4NDFyaStaYy9QVm5MRmV5VFJwM09wNXhNNlJSUlNxL3dFY2xRY3R5VUpHak1qQXdNQjBHQTFVZERnUVdCQlIxCkVBbWxJejhuWURyOWU5cDJ5R2pXYUd1R2Z6QVBCZ05WSFJNQkFmOEVCVEFEQVFIL01Bb0dDQ3FHU000OUJBTUMKQTBjQU1FUUNJRzBVK1NOZkJUeGYvemU2SERMcnVhb1VCdThhb1B2MXQvUFRpOUNxMEFmc0FpQk9yUk10L3lnVgovY2pMaXhmTlg2SU03cXZEZjBJNGFleUwyTG5EMGs1Y2NBPT0KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
+            tls.crt: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJsVENDQVR5Z0F3SUJBZ0lVS2Z2ZnBLdW5ReEZkdklYSE1SaTdDL0RaYzBNd0NnWUlLb1pJemowRUF3SXcKTURFdU1Dd0dBMVVFQXd3bGJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN1YnpJdGMzbHpkR1Z0TG5OMgpZekFnRncweU5qRXlNakV3TkRRNE1qVmFHQTh5TVRJMk1URXlOekEwTkRneU5Wb3dNREV1TUN3R0ExVUVBd3dsCmJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN1YnpJdGMzbHpkR1Z0TG5OMll6QlpNQk1HQnlxR1NNNDkKQWdFR0NDcUdTTTQ5QXdFSEEwSUFCTW9qc2hHUXRLR0Y4ekozeE40TVU5OWdzQ0NCSHNoYkMrVklFNThFc2VFVgp4NDFyaStaYy9QVm5MRmV5VFJwM09wNXhNNlJSUlNxL3dFY2xRY3R5VUpHak1qQXdNQjBHQTFVZERnUVdCQlIxCkVBbWxJejhuWURyOWU5cDJ5R2pXYUd1R2Z6QVBCZ05WSFJNQkFmOEVCVEFEQVFIL01Bb0dDQ3FHU000OUJBTUMKQTBjQU1FUUNJRzBVK1NOZkJUeGYvemU2SERMcnVhb1VCdThhb1B2MXQvUFRpOUNxMEFmc0FpQk9yUk10L3lnVgovY2pMaXhmTlg2SU03cXZEZjBJNGFleUwyTG5EMGs1Y2NBPT0KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
+            tls.key: LS0tLS1CRUdJTiBFQyBQUklWQVRFIEtFWS0tLS0tCk1IY0NBUUVFSVAyTWMzRW1iTGtKY3JuaWFQRXFsUzdaK1drLytoNHlTR3BPR1BmSzlSVlNvQW9HQ0NxR1NNNDkKQXdFSG9VUURRZ0FFeWlPeUVaQzBvWVh6TW5mRTNneFQzMkN3SUlFZXlGc0w1VWdUbndTeDRSWEhqV3VMNWx6OAo5V2NzVjdKTkduYzZubkV6cEZGRktyL0FSeVZCeTNKUWtRPT0KLS0tLS1FTkQgRUMgUFJJVkFURSBLRVktLS0tLQo= # gitleaks:allow
+    asserts:
+      - equal:
+          path: data
+          value: *storedCert
+        documentSelector:
+          path: kind
+          value: Secret
+      - equal:
+          path: webhooks[*].clientConfig.caBundle
+          value: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJsVENDQVR5Z0F3SUJBZ0lVS2Z2ZnBLdW5ReEZkdklYSE1SaTdDL0RaYzBNd0NnWUlLb1pJemowRUF3SXcKTURFdU1Dd0dBMVVFQXd3bGJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN1YnpJdGMzbHpkR1Z0TG5OMgpZekFnRncweU5qRXlNakV3TkRRNE1qVmFHQTh5TVRJMk1URXlOekEwTkRneU5Wb3dNREV1TUN3R0ExVUVBd3dsCmJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN1YnpJdGMzbHpkR1Z0TG5OMll6QlpNQk1HQnlxR1NNNDkKQWdFR0NDcUdTTTQ5QXdFSEEwSUFCTW9qc2hHUXRLR0Y4ekozeE40TVU5OWdzQ0NCSHNoYkMrVklFNThFc2VFVgp4NDFyaStaYy9QVm5MRmV5VFJwM09wNXhNNlJSUlNxL3dFY2xRY3R5VUpHak1qQXdNQjBHQTFVZERnUVdCQlIxCkVBbWxJejhuWURyOWU5cDJ5R2pXYUd1R2Z6QVBCZ05WSFJNQkFmOEVCVEFEQVFIL01Bb0dDQ3FHU000OUJBTUMKQTBjQU1FUUNJRzBVK1NOZkJUeGYvemU2SERMcnVhb1VCdThhb1B2MXQvUFRpOUNxMEFmc0FpQk9yUk10L3lnVgovY2pMaXhmTlg2SU03cXZEZjBJNGFleUwyTG5EMGs1Y2NBPT0KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
+        documentSelector:
+          path: kind
+          value: ValidatingWebhookConfiguration
+  - it: refuses to reuse a Secret whose certificate is not PEM, naming the fix
+    template: templates/webhook.yaml
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret # test fixture gitleaks:allow
+          metadata:
+            name: o2-k8s-operator-webhook-cert
+            namespace: o2-system
+          data:
+            ca.crt: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJsVENDQVR5Z0F3SUJBZ0lVS2Z2ZnBLdW5ReEZkdklYSE1SaTdDL0RaYzBNd0NnWUlLb1pJemowRUF3SXcKTURFdU1Dd0dBMVVFQXd3bGJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN1YnpJdGMzbHpkR1Z0TG5OMgpZekFnRncweU5qRXlNakV3TkRRNE1qVmFHQTh5TVRJMk1URXlOekEwTkRneU5Wb3dNREV1TUN3R0ExVUVBd3dsCmJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN1YnpJdGMzbHpkR1Z0TG5OMll6QlpNQk1HQnlxR1NNNDkKQWdFR0NDcUdTTTQ5QXdFSEEwSUFCTW9qc2hHUXRLR0Y4ekozeE40TVU5OWdzQ0NCSHNoYkMrVklFNThFc2VFVgp4NDFyaStaYy9QVm5MRmV5VFJwM09wNXhNNlJSUlNxL3dFY2xRY3R5VUpHak1qQXdNQjBHQTFVZERnUVdCQlIxCkVBbWxJejhuWURyOWU5cDJ5R2pXYUd1R2Z6QVBCZ05WSFJNQkFmOEVCVEFEQVFIL01Bb0dDQ3FHU000OUJBTUMKQTBjQU1FUUNJRzBVK1NOZkJUeGYvemU2SERMcnVhb1VCdThhb1B2MXQvUFRpOUNxMEFmc0FpQk9yUk10L3lnVgovY2pMaXhmTlg2SU03cXZEZjBJNGFleUwyTG5EMGs1Y2NBPT0KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
+            tls.crt: bm90IGEgY2VydGlmaWNhdGU= # not a certificate
+            tls.key: LS0tLS1CRUdJTiBFQyBQUklWQVRFIEtFWS0tLS0tCk1IY0NBUUVFSVAyTWMzRW1iTGtKY3JuaWFQRXFsUzdaK1drLytoNHlTR3BPR1BmSzlSVlNvQW9HQ0NxR1NNNDkKQXdFSG9VUURRZ0FFeWlPeUVaQzBvWVh6TW5mRTNneFQzMkN3SUlFZXlGc0w1VWdUbndTeDRSWEhqV3VMNWx6OAo5V2NzVjdKTkduYzZubkV6cEZGRktyL0FSeVZCeTNKUWtRPT0KLS0tLS1FTkQgRUMgUFJJVkFURSBLRVktLS0tLQo= # gitleaks:allow
+    asserts:
+      - failedTemplate:
+          errorMessage: Secret o2-system/o2-k8s-operator-webhook-cert holds no PEM data in tls.crt; delete the Secret and upgrade again to generate a new certificate
+  - it: refuses to reuse a Secret whose PEM certificate does not parse
+    template: templates/webhook.yaml
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret # test fixture gitleaks:allow
+          metadata:
+            name: o2-k8s-operator-webhook-cert
+            namespace: o2-system
+          data:
+            ca.crt: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCmJtOTBJR0VnWTJWeWRHbG1hV05oZEdVPQotLS0tLUVORCBDRVJUSUZJQ0FURS0tLS0tCg== # PEM armour around junk
+            tls.crt: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJsVENDQVR5Z0F3SUJBZ0lVS2Z2ZnBLdW5ReEZkdklYSE1SaTdDL0RaYzBNd0NnWUlLb1pJemowRUF3SXcKTURFdU1Dd0dBMVVFQXd3bGJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN1YnpJdGMzbHpkR1Z0TG5OMgpZekFnRncweU5qRXlNakV3TkRRNE1qVmFHQTh5TVRJMk1URXlOekEwTkRneU5Wb3dNREV1TUN3R0ExVUVBd3dsCmJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN1YnpJdGMzbHpkR1Z0TG5OMll6QlpNQk1HQnlxR1NNNDkKQWdFR0NDcUdTTTQ5QXdFSEEwSUFCTW9qc2hHUXRLR0Y4ekozeE40TVU5OWdzQ0NCSHNoYkMrVklFNThFc2VFVgp4NDFyaStaYy9QVm5MRmV5VFJwM09wNXhNNlJSUlNxL3dFY2xRY3R5VUpHak1qQXdNQjBHQTFVZERnUVdCQlIxCkVBbWxJejhuWURyOWU5cDJ5R2pXYUd1R2Z6QVBCZ05WSFJNQkFmOEVCVEFEQVFIL01Bb0dDQ3FHU000OUJBTUMKQTBjQU1FUUNJRzBVK1NOZkJUeGYvemU2SERMcnVhb1VCdThhb1B2MXQvUFRpOUNxMEFmc0FpQk9yUk10L3lnVgovY2pMaXhmTlg2SU03cXZEZjBJNGFleUwyTG5EMGs1Y2NBPT0KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
+            tls.key: LS0tLS1CRUdJTiBFQyBQUklWQVRFIEtFWS0tLS0tCk1IY0NBUUVFSVAyTWMzRW1iTGtKY3JuaWFQRXFsUzdaK1drLytoNHlTR3BPR1BmSzlSVlNvQW9HQ0NxR1NNNDkKQXdFSG9VUURRZ0FFeWlPeUVaQzBvWVh6TW5mRTNneFQzMkN3SUlFZXlGc0w1VWdUbndTeDRSWEhqV3VMNWx6OAo5V2NzVjdKTkduYzZubkV6cEZGRktyL0FSeVZCeTNKUWtRPT0KLS0tLS1FTkQgRUMgUFJJVkFURSBLRVktLS0tLQo= # gitleaks:allow
+    asserts:
+      - failedTemplate:
+          errorPattern: "error calling buildCustomCert: error parsing certificate"
+  - it: generates a new pair when the Secret in the cluster has no CA
+    template: templates/webhook.yaml
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret # test fixture gitleaks:allow
+          metadata:
+            name: o2-k8s-operator-webhook-cert
+            namespace: o2-system
+          data:
+            tls.crt: c3RvcmVkLWNydA==
+            tls.key: c3RvcmVkLWtleQ== # gitleaks:allow
+    documentSelector:
+      path: kind
+      value: Secret
+    asserts:
+      - matchRegex:
+          path: data["ca.crt"]
+          pattern: ^LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0t
+      - notEqual:
+          path: data["tls.crt"]
+          value: c3RvcmVkLWNydA==
+  - it: uses cert-manager instead of a generated Secret
+    template: templates/webhook.yaml
+    set:
+      webhook.certManager.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 3
+      - containsDocument:
+          kind: Issuer
+          apiVersion: cert-manager.io/v1
+          name: o2-k8s-operator-selfsigned-issuer
+          namespace: o2-system
+          any: true
+      - equal:
+          path: spec
+          value:
+            secretName: o2-k8s-operator-webhook-cert-manager
+            dnsNames:
+              - o2-k8s-operator-webhook.o2-system.svc
+              - o2-k8s-operator-webhook.o2-system.svc.cluster.local
+            issuerRef:
+              kind: Issuer
+              name: o2-k8s-operator-selfsigned-issuer
+        documentSelector:
+          path: kind
+          value: Certificate
+      - equal:
+          path: metadata.annotations["cert-manager.io/inject-ca-from"]
+          value: o2-system/o2-k8s-operator-webhook-cert
+        documentSelector:
+          path: kind
+          value: ValidatingWebhookConfiguration
+      - notExists:
+          path: webhooks[30].clientConfig.caBundle
+        documentSelector:
+          path: kind
+          value: ValidatingWebhookConfiguration
+  - it: uses issuerRef instead of the self-signed Issuer
+    template: templates/webhook.yaml
+    set:
+      webhook.certManager.enabled: true
+      webhook.certManager.issuerRef:
+        kind: ClusterIssuer
+        name: corp-ca
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: spec.issuerRef
+          value:
+            kind: ClusterIssuer
+            name: corp-ca
+        documentSelector:
+          path: kind
+          value: Certificate
+  - it: renders nothing with webhook.enabled false
+    template: templates/webhook.yaml
+    set:
+      webhook.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: renders no webhook Service with webhook.enabled false
+    template: templates/services.yaml
+    set:
+      webhook.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: metadata.name
+          value: o2-k8s-operator-metrics
+  - it: names the webhook Service and targets the webhook port
+    template: templates/services.yaml
+    documentIndex: 1
+    asserts:
+      - equal:
+          path: metadata.name
+          value: o2-k8s-operator-webhook
+      - equal:
+          path: spec.ports
+          value:
+            - name: webhook
+              port: 443
+              protocol: TCP
+              targetPort: webhook-server
+  - it: writes the cert-manager certificate to its own Secret, so switching providers never makes Helm adopt it
+    set:
+      webhook.certManager.enabled: true
+    template: templates/webhook.yaml
+    documentSelector:
+      path: kind
+      value: Certificate
+    asserts:
+      - notEqual:
+          path: spec.secretName
+          value: o2-k8s-operator-webhook-cert
+  - it: keeps a long release's metrics and webhook Service names within 63 characters
+    release:
+      name: observability-deployment-staging-us-east-01
+    template: templates/services.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: observability-deployment-staging-us-east-01-o2-k8s-oper-metrics
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: observability-deployment-staging-us-east-01-o2-k8s-oper-webhook
+        documentIndex: 1
+  - it: scrapes the selected metrics port through the metrics Service
+    template: templates/services.yaml
+    documentIndex: 0
+    set:
+      metrics.port: 9090
+    asserts:
+      - equal:
+          path: metadata.annotations["prometheus.io/port"]
+          value: "9090"
+      - equal:
+          path: spec.ports[0].port
+          value: 9090
+  - it: keeps an explicit prometheus.io/port on the metrics Service
+    template: templates/services.yaml
+    documentIndex: 0
+    set:
+      metrics.port: 9090
+      metrics.service.annotations:
+        prometheus.io/port: "9191"
+    asserts:
+      - equal:
+          path: metadata.annotations
+          value:
+            prometheus.io/scrape: "true"
+            prometheus.io/port: "9191"
+            prometheus.io/path: /metrics

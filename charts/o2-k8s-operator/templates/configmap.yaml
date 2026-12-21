@@ -1,0 +1,76 @@
+{{- define "o2-k8s-operator.configData" -}}
+{{- with .Values.config -}}
+ALERT_CONTROLLER_CONCURRENCY: {{ .concurrency.alert | quote }}
+TEMPLATE_CONTROLLER_CONCURRENCY: {{ .concurrency.template | quote }}
+DESTINATION_CONTROLLER_CONCURRENCY: {{ .concurrency.destination | quote }}
+PIPELINE_CONTROLLER_CONCURRENCY: {{ .concurrency.pipeline | quote }}
+FUNCTION_CONTROLLER_CONCURRENCY: {{ .concurrency.function | quote }}
+CONFIG_CONTROLLER_CONCURRENCY: {{ .concurrency.config | quote }}
+DASHBOARD_CONTROLLER_CONCURRENCY: {{ .concurrency.dashboard | quote }}
+PROMRULE_CONTROLLER_CONCURRENCY: {{ .concurrency.promrule | quote }}
+FOLDER_CONTROLLER_CONCURRENCY: {{ .concurrency.folder | quote }}
+STREAM_CONTROLLER_CONCURRENCY: {{ .concurrency.stream | quote }}
+SAVEDVIEW_CONTROLLER_CONCURRENCY: {{ .concurrency.savedView | quote }}
+COMPOSITEALERT_CONTROLLER_CONCURRENCY: {{ .concurrency.compositeAlert | quote }}
+SLO_CONTROLLER_CONCURRENCY: {{ .concurrency.slo | quote }}
+SYNTHETIC_CONTROLLER_CONCURRENCY: {{ .concurrency.synthetic | quote }}
+ANOMALYALERT_CONTROLLER_CONCURRENCY: {{ .concurrency.anomalyAlert | quote }}
+DOWNTIME_CONTROLLER_CONCURRENCY: {{ .concurrency.downtime | quote }}
+REGEXPATTERN_CONTROLLER_CONCURRENCY: {{ .concurrency.regexPattern | quote }}
+STREAMPATTERNASSOCIATION_CONTROLLER_CONCURRENCY: {{ .concurrency.streamPatternAssociation | quote }}
+ONCALLTEAM_CONTROLLER_CONCURRENCY: {{ .concurrency.oncallTeam | quote }}
+ONCALLOWNERSHIPRULE_CONTROLLER_CONCURRENCY: {{ .concurrency.oncallOwnershipRule | quote }}
+INCIDENTINTEGRATION_CONTROLLER_CONCURRENCY: {{ .concurrency.incidentIntegration | quote }}
+O2_RATE_LIMIT_RPS: {{ .rateLimit.rps | quote }}
+O2_RATE_LIMIT_BURST: {{ .rateLimit.burst | quote }}
+O2_HTTP_TIMEOUT: {{ .http.timeout | quote }}
+O2_MAX_CONNS_PER_HOST: {{ .http.maxConnsPerHost | quote }}
+O2_MAX_IDLE_CONNS: {{ .http.maxIdleConns | quote }}
+O2_MAX_IDLE_CONNS_PER_HOST: {{ .http.maxIdleConnsPerHost | quote }}
+O2_IDLE_CONN_TIMEOUT: {{ .http.idleConnTimeout | quote }}
+O2_MAX_RESPONSE_BYTES: {{ .maxResponseBytes | int64 | toString | quote }}
+RECONCILE_INTERVAL_SECONDS: {{ .reconcileIntervalSeconds | quote }}
+PROMRULE_RECONCILE_INTERVAL_SECONDS: {{ .promruleReconcileIntervalSeconds | quote }}
+RESYNC_INTERVAL_SECONDS: {{ .resyncIntervalSeconds | int64 | toString | quote }}
+{{- if .orgCacheTTL }}
+O2_ORG_CACHE_TTL: {{ .orgCacheTTL | quote }}
+{{- end }}
+O2OPERATOR_LOG_LEVEL: {{ .logLevel | quote }}
+O2_ALLOWED_ENDPOINTS: {{ join "," .allowedEndpoints | quote }}
+O2_ALLOW_ANY_ENDPOINT: {{ .allowAnyEndpoint | toString | quote }}
+O2_ALLOW_INSECURE_ENDPOINTS: {{ .allowInsecureEndpoints | toString | quote }}
+O2_ENABLE_IDENTITY_KINDS: {{ join "," .identityKinds | quote }}
+O2_PROMRULE_CROSS_NAMESPACE_BINDINGS: {{ join "," .promruleCrossNamespaceBindings | quote }}
+O2_ENABLE_ORG_KINDS: {{ join "," .orgKinds | quote }}
+O2_ORG_KINDS_OBSERVE_ONLY: {{ .orgKindsObserveOnly | toString | quote }}
+{{- if .clusterName }}
+CLUSTER_NAME: {{ .clusterName | quote }}
+{{- end }}
+{{- if .skipStreamValidation }}
+SKIP_STREAM_VALIDATION: "true"
+{{- end }}
+{{- if .skipApiValidation }}
+SKIP_API_VALIDATION: "true"
+{{- end }}
+{{- end }}
+{{- end }}
+{{- $data := include "o2-k8s-operator.configData" . }}
+{{- /* Settings the chart writes only when set are reserved too, so each has exactly one source. */}}
+{{- $reserved := concat (keys (fromYaml $data)) (list "O2_ORG_CACHE_TTL" "CLUSTER_NAME" "SKIP_STREAM_VALIDATION" "SKIP_API_VALIDATION") }}
+{{- range $k, $_ := .Values.config.extraEnv }}
+{{- if has $k $reserved }}
+{{- fail (printf "config.extraEnv.%s is set by the chart; use the matching config.* value instead" $k) }}
+{{- end }}
+{{- end -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "o2-k8s-operator.configMapName" . }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "o2-k8s-operator.labels" . | nindent 4 }}
+data:
+  {{- $data | nindent 2 }}
+  {{- range $k, $v := .Values.config.extraEnv }}
+  {{ $k | quote }}: {{ $v | toString | quote }}
+  {{- end }}

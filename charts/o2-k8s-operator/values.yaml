@@ -1,0 +1,283 @@
+# Default values for the o2-k8s-operator chart.
+# Every key is validated by values.schema.json; an unknown top-level key fails the install.
+
+# -- Overrides the chart name used in resource names and the app.kubernetes.io/name label.
+nameOverride: ""
+# -- Overrides the full resource name prefix (default: <release>-<chart>, or <release> when it already contains the chart name).
+# "openobserve-operator" keeps most plain-manifest names; UPGRADING.md lists the ones that still change.
+fullnameOverride: ""
+
+# -- Operator replicas. Leader election keeps exactly one active; the others take over if it stops.
+replicaCount: 2
+
+image:
+  # -- Operator image repository. Releases may also be mirrored to public.ecr.aws/zinclabs/o2operator; check the tag there first.
+  repository: ghcr.io/openobserve/o2-k8s-operator
+  # -- Image tag. Empty uses the chart's appVersion, the release this chart was built for.
+  tag: ""
+  # -- Image digest (sha256:...). When set it is used instead of the tag.
+  digest: ""
+  # -- Image pull policy.
+  pullPolicy: IfNotPresent
+
+# -- Secrets for pulling the image from a private registry, e.g. [{name: regcred}].
+imagePullSecrets: []
+
+serviceAccount:
+  # -- Create the ServiceAccount. When false, `name` must name an existing one.
+  create: true
+  # -- ServiceAccount name. Empty uses the full name.
+  name: ""
+  # -- Annotations on the ServiceAccount.
+  annotations: {}
+
+rbac:
+  # -- Bind get on Secrets cluster-wide (ClusterRole and ClusterRoleBinding <fullname>-secrets).
+  # The operator reads each Config's credentials Secret (and CA Secret) by name in the Config's namespace.
+  # Set false to grant it only in the namespaces listed in `secretNamespaces`.
+  secretsClusterWide: true
+  # -- With secretsClusterWide false: namespaces that hold Configs. Each gets a Role and RoleBinding
+  # <fullname>-secrets granting get on Secrets. A Config elsewhere goes Ready=False with a forbidden error.
+  secretNamespaces: []
+  # -- Bind create and update on Secrets (<fullname>-secrets-write; cluster-wide, or per secretNamespaces like the read
+  # grant). Off by default (least privilege). Kinds that store a token in a Secret they create and own need it: FleetToken
+  # always, IngestionToken, OpenObserveServiceAccount and IncidentIntegration when they set tokenSecretRef. Without it
+  # they report SecretWriteForbidden and create nothing.
+  secretsWrite: false
+
+leaderElection:
+  # -- Pass --leader-elect=true. Keep it on whenever replicaCount is above 1.
+  enabled: true
+
+# Operator settings, written to the ConfigMap <fullname>-config and loaded as environment variables.
+# A change rolls the pods (checksum annotation), since the operator reads them only at start.
+config:
+  # -- O2_ALLOWED_ENDPOINTS: URL prefixes a Config endpoint must match (scheme, host and port exactly,
+  # path as a prefix). REQUIRED: while it is empty and allowAnyEndpoint is false, every Config is refused
+  # (Ready=False, reason EndpointRefused) and no credentials are read or sent.
+  # Example: [https://openobserve.example.com, "http://openobserve.openobserve.svc:5080"]
+  allowedEndpoints: []
+  # -- O2_ALLOW_ANY_ENDPOINT: accept any endpoint instead of the allowlist. Anyone who can write a Config
+  # can then send its namespace's credentials Secret to any host; leave false on shared clusters.
+  allowAnyEndpoint: false
+  # -- O2_ALLOW_INSECURE_ENDPOINTS: permit http:// endpoints and tlsVerify: false. Leave false in production;
+  # use a Config's caBundleSecretRef for a private CA instead.
+  allowInsecureEndpoints: false
+  # -- O2_ENABLE_IDENTITY_KINDS: org-wide identity kinds to run, off by default: [all] or kind names
+  # (IngestionToken, OpenObserveServiceAccount, OpenObserveRole, OpenObserveGroup). Each Config they use also needs
+  # the annotation openobserve.ai/org-wide-kinds: identity. Whoever may create them can mint OpenObserve credentials.
+  identityKinds: []
+  # -- O2_PROMRULE_CROSS_NAMESPACE_BINDINGS: namespaces whose PrometheusRuleBindings may read PrometheusRules
+  # from other namespaces through spec.namespaceSelector ("*" for all). Empty: own namespace only.
+  promruleCrossNamespaceBindings: []
+  # -- O2_ENABLE_ORG_KINDS: org-wide kinds to turn on, ["all"] or kind names (OrgSettings, AlertCalibrationConfig,
+  # FleetSettings, OncallRoutingConfig, FleetConfig, Fleet, FleetToken). Off by default; a Config must also carry
+  # the annotation openobserve.ai/org-wide-kinds listing "org" before an org kind may use it.
+  orgKinds: []
+  # -- O2_ORG_KINDS_OBSERVE_ONLY: force Observe mode on every org kind: the singletons only read, the fleet kinds write nothing.
+  orgKindsObserveOnly: false
+  # -- O2_MAX_RESPONSE_BYTES: largest OpenObserve response body read, in bytes (64 MiB).
+  maxResponseBytes: 67108864
+  # -- O2OPERATOR_LOG_LEVEL: error, info, debug, debug2, or an integer verbosity.
+  logLevel: info
+  # Reconcile workers per controller.
+  concurrency:
+    # -- ALERT_CONTROLLER_CONCURRENCY
+    alert: 1
+    # -- TEMPLATE_CONTROLLER_CONCURRENCY
+    template: 1
+    # -- DESTINATION_CONTROLLER_CONCURRENCY
+    destination: 1
+    # -- PIPELINE_CONTROLLER_CONCURRENCY
+    pipeline: 1
+    # -- FUNCTION_CONTROLLER_CONCURRENCY
+    function: 1
+    # -- CONFIG_CONTROLLER_CONCURRENCY
+    config: 1
+    # -- DASHBOARD_CONTROLLER_CONCURRENCY
+    dashboard: 1
+    # -- PROMRULE_CONTROLLER_CONCURRENCY
+    promrule: 1
+    # -- FOLDER_CONTROLLER_CONCURRENCY
+    folder: 1
+    # -- STREAM_CONTROLLER_CONCURRENCY
+    stream: 1
+    # -- SAVEDVIEW_CONTROLLER_CONCURRENCY
+    savedView: 1
+    # -- COMPOSITEALERT_CONTROLLER_CONCURRENCY
+    compositeAlert: 1
+    # -- SLO_CONTROLLER_CONCURRENCY
+    slo: 1
+    # -- SYNTHETIC_CONTROLLER_CONCURRENCY
+    synthetic: 1
+    # -- ANOMALYALERT_CONTROLLER_CONCURRENCY
+    anomalyAlert: 1
+    # -- DOWNTIME_CONTROLLER_CONCURRENCY
+    downtime: 1
+    # -- REGEXPATTERN_CONTROLLER_CONCURRENCY
+    regexPattern: 1
+    # -- STREAMPATTERNASSOCIATION_CONTROLLER_CONCURRENCY
+    streamPatternAssociation: 1
+    # -- ONCALLTEAM_CONTROLLER_CONCURRENCY
+    oncallTeam: 1
+    # -- ONCALLOWNERSHIPRULE_CONTROLLER_CONCURRENCY
+    oncallOwnershipRule: 1
+    # -- INCIDENTINTEGRATION_CONTROLLER_CONCURRENCY
+    incidentIntegration: 1
+  # Request rate to each OpenObserve endpoint, shared by every controller and webhook.
+  rateLimit:
+    # -- O2_RATE_LIMIT_RPS: requests per second.
+    rps: 10
+    # -- O2_RATE_LIMIT_BURST: burst above the steady rate.
+    burst: 20
+  # OpenObserve HTTP client.
+  http:
+    # -- O2_HTTP_TIMEOUT: timeout of one request (Go duration).
+    timeout: 30s
+    # -- O2_MAX_CONNS_PER_HOST
+    maxConnsPerHost: 10
+    # -- O2_MAX_IDLE_CONNS
+    maxIdleConns: 100
+    # -- O2_MAX_IDLE_CONNS_PER_HOST
+    maxIdleConnsPerHost: 10
+    # -- O2_IDLE_CONN_TIMEOUT (Go duration).
+    idleConnTimeout: 90s
+  # -- RECONCILE_INTERVAL_SECONDS: how often each Alert is requeued.
+  reconcileIntervalSeconds: 60
+  # -- PROMRULE_RECONCILE_INTERVAL_SECONDS: how often each PrometheusRuleBinding resyncs.
+  promruleReconcileIntervalSeconds: 60
+  # -- RESYNC_INTERVAL_SECONDS: drift correction. Every synced alert, template, destination, function, pipeline,
+  # dashboard, folder, saved view, composite alert, SLO, synthetic and Enterprise kind is written to OpenObserve again this often
+  # (a stream only when a setting differs), undoing changes made outside Kubernetes.
+  # 0 turns it off. Each write costs one or two API calls per object.
+  resyncIntervalSeconds: 600
+  # -- O2_ORG_CACHE_TTL: how long a resolved organization identifier is reused (Go duration). Empty uses the
+  # operator default, 5m; "0" turns the cache off.
+  orgCacheTTL: ""
+  # -- CLUSTER_NAME: cluster identity in the ownership tags of alerts created by PrometheusRuleBindings.
+  # Empty uses the kube-system namespace UID. Set it when several clusters bind rules into one organization.
+  clusterName: ""
+  # -- SKIP_STREAM_VALIDATION=true: the alert webhook does not check that the stream exists.
+  skipStreamValidation: false
+  # -- SKIP_API_VALIDATION=true: the pipeline webhook does not check against OpenObserve.
+  skipApiValidation: false
+  # -- Extra environment variables added to the ConfigMap, as a name: value map.
+  extraEnv: {}
+
+webhook:
+  # -- Register the validating admission webhook. False passes --enable-webhooks=false and renders no
+  # webhook configuration, Service or certificate; resources are then validated only by the CRD schemas.
+  enabled: true
+  # -- Port the webhook server listens on in the pod.
+  port: 9443
+  # -- failurePolicy of every webhook. Fail rejects changes while the operator is down.
+  failurePolicy: Fail
+  # -- timeoutSeconds of every webhook.
+  timeoutSeconds: 10
+  # Serving certificate in the Secret <fullname>-webhook-cert.
+  certManager:
+    # -- Issue the certificate with cert-manager (must be installed) and let its CA injector fill caBundle.
+    # When false, Helm generates a CA and certificate once and reuses them on every upgrade.
+    enabled: false
+    # -- Issuer to use instead of the chart's self-signed Issuer, e.g. {kind: ClusterIssuer, name: my-ca}.
+    issuerRef: {}
+  # -- Validity in days of the certificate Helm generates (certManager.enabled false).
+  certValidityDays: 3650
+
+crds:
+  # -- Install and upgrade the CRDs with the release. Set false when they are managed separately.
+  install: true
+  # -- Annotate the CRDs helm.sh/resource-policy: keep, so `helm uninstall` leaves them and every
+  # custom resource in place. Deleting a CRD deletes all of its resources.
+  keep: true
+
+metrics:
+  # -- Port of the metrics endpoint (/metrics) and of the metrics Service.
+  port: 8080
+  service:
+    # -- Annotations on the metrics Service. prometheus.io/port is added as metrics.port unless set here.
+    annotations:
+      prometheus.io/scrape: "true"
+      prometheus.io/path: /metrics
+
+# -- Port of the health probes (/healthz, /readyz).
+healthPort: 8081
+
+# -- Extra container arguments, e.g. [--zap-encoder=json].
+extraArgs: []
+
+pdb:
+  # -- Create a PodDisruptionBudget. Rendered only when replicaCount is above 1.
+  enabled: true
+  # -- minAvailable of the PodDisruptionBudget.
+  minAvailable: 1
+
+# -- Container resources.
+resources:
+  requests:
+    cpu: 200m
+    memory: 256Mi
+  limits:
+    cpu: 1000m
+    memory: 1Gi
+
+# -- Pod security context.
+podSecurityContext: {}
+
+# -- Container security context: non-root, read-only root filesystem, no capabilities.
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 65534
+  runAsGroup: 65534
+  seccompProfile:
+    type: RuntimeDefault
+
+# -- Annotations on the pods. The Prometheus scrape annotations are added unless set here.
+podAnnotations: {}
+
+# -- Extra labels on the pods.
+podLabels: {}
+
+# -- priorityClassName of the pods. Empty sets none.
+priorityClassName: ""
+
+# -- Node selector.
+nodeSelector:
+  kubernetes.io/os: linux
+
+# -- Tolerations. The defaults let the operator run on control-plane nodes.
+tolerations:
+  - key: node-role.kubernetes.io/master
+    effect: NoSchedule
+  - key: node-role.kubernetes.io/control-plane
+    effect: NoSchedule
+
+# -- Affinity. Rendered through `tpl`, so it may reference the release. The default spreads replicas across nodes.
+affinity:
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        podAffinityTerm:
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: '{{ include "o2-k8s-operator.name" . }}'
+              app.kubernetes.io/instance: "{{ .Release.Name }}"
+          topologyKey: kubernetes.io/hostname
+
+# -- Topology spread constraints, rendered through `tpl`. ScheduleAnyway keeps pods schedulable without zone labels.
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: topology.kubernetes.io/zone
+    whenUnsatisfiable: ScheduleAnyway
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/name: '{{ include "o2-k8s-operator.name" . }}'
+        app.kubernetes.io/instance: "{{ .Release.Name }}"
+
+# -- terminationGracePeriodSeconds of the pods.
+terminationGracePeriodSeconds: 30

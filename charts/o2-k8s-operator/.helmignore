@@ -1,0 +1,19 @@
+# Helmignore for a Helm Chart
+
+# Version control
+.git
+.git/
+.gitignore
+
+# Temp files
+*.tmp
+*.bak
+*.swp
+*~
+
+# OS generated
+.DS_Store
+
+# Chart tests and maintenance scripts
+tests/
+scripts/

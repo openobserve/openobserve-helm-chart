@@ -1,0 +1,152 @@
+{{- if .Values.webhook.enabled }}
+{{- $fullname := include "o2-k8s-operator.fullname" . -}}
+{{- $svc := include "o2-k8s-operator.webhookServiceName" . -}}
+{{- $certName := include "o2-k8s-operator.webhookCertName" . -}}
+{{- $caBundle := "" -}}
+{{- if not .Values.webhook.certManager.enabled }}
+{{- $tlsCrt := "" -}}
+{{- $tlsKey := "" -}}
+{{- $existing := (lookup "v1" "Secret" .Release.Namespace $certName).data | default dict -}}
+{{- if and (index $existing "ca.crt") (index $existing "tls.crt") (index $existing "tls.key") }}
+{{- /* Reuse the Secret in the cluster so an upgrade does not rotate the certificate or its CA. */ -}}
+{{- range $key := list "ca.crt" "tls.crt" "tls.key" }}
+{{- if not (contains "-----BEGIN " (index $existing $key | b64dec)) }}
+{{- fail (printf "Secret %s/%s holds no PEM data in %s; delete the Secret and upgrade again to generate a new certificate" $.Release.Namespace $certName $key) }}
+{{- end }}
+{{- end }}
+{{- /* buildCustomCert fails the render on a certificate or key that does not parse. */ -}}
+{{- $_ := buildCustomCert (index $existing "tls.crt") (index $existing "tls.key") -}}
+{{- $_ = buildCustomCert (index $existing "ca.crt") (index $existing "tls.key") -}}
+{{- $caBundle = index $existing "ca.crt" -}}
+{{- $tlsCrt = index $existing "tls.crt" -}}
+{{- $tlsKey = index $existing "tls.key" -}}
+{{- else }}
+{{- $days := int .Values.webhook.certValidityDays -}}
+{{- $ca := genCA (printf "%s-webhook-ca" $fullname) $days -}}
+{{- $dns := list $svc (printf "%s.%s" $svc .Release.Namespace) (printf "%s.%s.svc" $svc .Release.Namespace) (printf "%s.%s.svc.cluster.local" $svc .Release.Namespace) -}}
+{{- $cert := genSignedCert (printf "%s.%s.svc" $svc .Release.Namespace) nil $dns $days $ca -}}
+{{- $caBundle = $ca.Cert | b64enc -}}
+{{- $tlsCrt = $cert.Cert | b64enc -}}
+{{- $tlsKey = $cert.Key | b64enc -}}
+{{- end }}
+apiVersion: v1
+kind: Secret
+type: kubernetes.io/tls
+metadata:
+  name: {{ $certName }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "o2-k8s-operator.labels" . | nindent 4 }}
+data:
+  ca.crt: {{ $caBundle }}
+  tls.crt: {{ $tlsCrt }}
+  tls.key: {{ $tlsKey }}
+---
+{{- else }}
+{{- if not .Values.webhook.certManager.issuerRef }}
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ $fullname }}-selfsigned-issuer
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "o2-k8s-operator.labels" . | nindent 4 }}
+spec:
+  selfSigned: {}
+---
+{{- end }}
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $certName }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "o2-k8s-operator.labels" . | nindent 4 }}
+spec:
+  secretName: {{ include "o2-k8s-operator.webhookSecretName" . }}
+  dnsNames:
+  - {{ $svc }}.{{ .Release.Namespace }}.svc
+  - {{ $svc }}.{{ .Release.Namespace }}.svc.cluster.local
+  issuerRef:
+    {{- with .Values.webhook.certManager.issuerRef }}
+    {{- toYaml . | nindent 4 }}
+    {{- else }}
+    kind: Issuer
+    name: {{ $fullname }}-selfsigned-issuer
+    {{- end }}
+---
+{{- end }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: {{ $fullname }}-validating-webhook
+  labels:
+    {{- include "o2-k8s-operator.labels" . | nindent 4 }}
+  {{- if .Values.webhook.certManager.enabled }}
+  annotations:
+    cert-manager.io/inject-ca-from: {{ .Release.Namespace }}/{{ $certName }}
+  {{- end }}
+webhooks:
+{{- $hooks := list
+  (list "alerts" "openobservealert")
+  (list "pipelines" "openobservepipeline")
+  (list "configs" "config")
+  (list "ingestiontokens" "openobserveingestiontoken" (list "CREATE" "UPDATE"))
+  (list "openobserveserviceaccounts" "openobserveserviceaccount" (list "CREATE" "UPDATE"))
+  (list "openobserveroles" "openobserverole" (list "CREATE" "UPDATE"))
+  (list "openobservegroups" "openobservegroup" (list "CREATE" "UPDATE"))
+  (list "functions" "openobservefunction")
+  (list "alerttemplates" "openobservealerttemplate")
+  (list "destinations" "openobservedestination")
+  (list "dashboards" "openobservedashboard")
+  (list "folders" "openobservefolder" (list "CREATE" "UPDATE"))
+  (list "streams" "openobservestream" (list "CREATE" "UPDATE"))
+  (list "savedviews" "openobservesavedview" (list "CREATE" "UPDATE"))
+  (list "compositealerts" "openobservecompositealert" (list "CREATE" "UPDATE"))
+  (list "slos" "openobserveslo" (list "CREATE" "UPDATE"))
+  (list "synthetics" "openobservesynthetic" (list "CREATE" "UPDATE"))
+  (list "orgsettings" "openobserveorgsettings" (list "CREATE" "UPDATE"))
+  (list "alertcalibrationconfigs" "openobservealertcalibrationconfig" (list "CREATE" "UPDATE"))
+  (list "fleetsettings" "openobservefleetsettings" (list "CREATE" "UPDATE"))
+  (list "oncallroutingconfigs" "openobserveoncallroutingconfig" (list "CREATE" "UPDATE"))
+  (list "fleetconfigs" "openobservefleetconfig" (list "CREATE" "UPDATE"))
+  (list "fleets" "openobservefleet" (list "CREATE" "UPDATE"))
+  (list "fleettokens" "openobservefleettoken" (list "CREATE" "UPDATE"))
+  (list "anomalyalerts" "openobserveanomalyalert" (list "CREATE" "UPDATE"))
+  (list "downtimes" "openobservedowntime" (list "CREATE" "UPDATE"))
+  (list "regexpatterns" "openobserveregexpattern" (list "CREATE" "UPDATE"))
+  (list "streampatternassociations" "openobservestreampatternassociation" (list "CREATE" "UPDATE"))
+  (list "oncallteams" "openobserveoncallteam" (list "CREATE" "UPDATE"))
+  (list "oncallownershiprules" "openobserveoncallownershiprule" (list "CREATE" "UPDATE"))
+  (list "incidentintegrations" "openobserveincidentintegration" (list "CREATE" "UPDATE")) }}
+{{- range $hooks }}
+- name: validate.{{ index . 0 }}.openobserve.ai
+  clientConfig:
+    service:
+      name: {{ $svc }}
+      namespace: {{ $.Release.Namespace | quote }}
+      path: /validate-openobserve-ai-v1alpha1-{{ index . 1 }}
+    {{- if $caBundle }}
+    caBundle: {{ $caBundle }}
+    {{- end }}
+  rules:
+  - apiGroups:
+    - openobserve.ai
+    apiVersions:
+    - v1alpha1
+    resources:
+    - {{ index . 0 }}
+    operations:
+    {{- $ops := list "CREATE" "UPDATE" "DELETE" }}
+    {{- if gt (len .) 2 }}{{ $ops = index . 2 }}{{ end }}
+    {{- range $ops }}
+    - {{ . }}
+    {{- end }}
+  admissionReviewVersions:
+  - v1
+  - v1beta1
+  sideEffects: None
+  failurePolicy: {{ $.Values.webhook.failurePolicy }}
+  timeoutSeconds: {{ $.Values.webhook.timeoutSeconds }}
+{{- end }}
+{{- end }}

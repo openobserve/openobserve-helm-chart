@@ -1,0 +1,387 @@
+{{- $fullname := include "o2-k8s-operator.fullname" . -}}
+{{- $sa := include "o2-k8s-operator.serviceAccountName" . -}}
+# Rules must equal o2-k8s-operator's manifests/02-rbac.yaml; tests/rbac_test.yaml and its scripts/chart-parity.sh check it.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $fullname | quote }}
+  labels:
+    {{- include "o2-k8s-operator.labels" . | nindent 4 }}
+rules:
+# Every controller watches its kind; webhooks list alerts, pipelines and destinations; Update adds and removes finalizers
+- apiGroups:
+  - openobserve.ai
+  resources:
+  - configs
+  - alerts
+  - alerttemplates
+  - dashboards
+  - destinations
+  - functions
+  - pipelines
+  - prometheusrulebindings
+  - folders
+  - streams
+  - savedviews
+  - compositealerts
+  - slos
+  - synthetics
+  - anomalyalerts
+  - downtimes
+  - regexpatterns
+  - streampatternassociations
+  - oncallteams
+  - oncallownershiprules
+  - incidentintegrations
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+# r.Status().Update in every controller
+- apiGroups:
+  - openobserve.ai
+  resources:
+  - configs/status
+  - alerts/status
+  - alerttemplates/status
+  - dashboards/status
+  - destinations/status
+  - functions/status
+  - pipelines/status
+  - prometheusrulebindings/status
+  - folders/status
+  - streams/status
+  - savedviews/status
+  - compositealerts/status
+  - slos/status
+  - synthetics/status
+  - anomalyalerts/status
+  - downtimes/status
+  - regexpatterns/status
+  - streampatternassociations/status
+  - oncallteams/status
+  - oncallownershiprules/status
+  - incidentintegrations/status
+  verbs:
+  - update
+# Finalizer changes where the OwnerReferencesPermissionEnforcement admission plugin is on
+- apiGroups:
+  - openobserve.ai
+  resources:
+  - configs/finalizers
+  - alerts/finalizers
+  - alerttemplates/finalizers
+  - dashboards/finalizers
+  - destinations/finalizers
+  - functions/finalizers
+  - pipelines/finalizers
+  - prometheusrulebindings/finalizers
+  - folders/finalizers
+  - streams/finalizers
+  - savedviews/finalizers
+  - compositealerts/finalizers
+  - slos/finalizers
+  - synthetics/finalizers
+  - anomalyalerts/finalizers
+  - downtimes/finalizers
+  - regexpatterns/finalizers
+  - streampatternassociations/finalizers
+  - oncallteams/finalizers
+  - oncallownershiprules/finalizers
+  - incidentintegrations/finalizers
+  verbs:
+  - update
+# Identity kinds (opt-in, O2_ENABLE_IDENTITY_KINDS): real or dormant controllers watch them; groups also watch the roles they reference; Update adds and removes finalizers
+- apiGroups:
+  - openobserve.ai
+  resources:
+  - ingestiontokens
+  - openobserveserviceaccounts
+  - openobserveroles
+  - openobservegroups
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+# Identity kinds: r.Status().Update, including the dormant controller's KindDisabled
+- apiGroups:
+  - openobserve.ai
+  resources:
+  - ingestiontokens/status
+  - openobserveserviceaccounts/status
+  - openobserveroles/status
+  - openobservegroups/status
+  verbs:
+  - update
+# Identity kinds: finalizer changes where the OwnerReferencesPermissionEnforcement admission plugin is on
+- apiGroups:
+  - openobserve.ai
+  resources:
+  - ingestiontokens/finalizers
+  - openobserveserviceaccounts/finalizers
+  - openobserveroles/finalizers
+  - openobservegroups/finalizers
+  verbs:
+  - update
+# cmd/operator clusterID reads kube-system's UID when CLUSTER_NAME is unset
+- apiGroups:
+  - ""
+  resources:
+  - namespaces
+  resourceNames:
+  - kube-system
+  verbs:
+  - get
+# PrometheusRuleBinding namespacesInScope: APIReader.List of namespaces matching spec.namespaceSelector
+- apiGroups:
+  - ""
+  resources:
+  - namespaces
+  verbs:
+  - list
+# PrometheusRuleBinding controller: Watches and APIReader.List of PrometheusRules; never written
+- apiGroups:
+  - monitoring.coreos.com
+  resources:
+  - prometheusrules
+  verbs:
+  - get
+  - list
+  - watch
+# Event recorders (pipeline and PrometheusRuleBinding controllers) write core/v1 Events
+- apiGroups:
+  - ""
+  resources:
+  - events
+  verbs:
+  - create
+  - patch
+# Org-wide kinds (opt-in, O2_ENABLE_ORG_KINDS): controllers and dormant stand-ins watch them; the singleton webhooks list them across namespaces
+- apiGroups:
+  - openobserve.ai
+  resources:
+  - orgsettings
+  - alertcalibrationconfigs
+  - fleetsettings
+  - oncallroutingconfigs
+  - fleetconfigs
+  - fleets
+  - fleettokens
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+# Org-wide kinds: r.Status().Update, including the dormant KindDisabled condition
+- apiGroups:
+  - openobserve.ai
+  resources:
+  - orgsettings/status
+  - alertcalibrationconfigs/status
+  - fleetsettings/status
+  - oncallroutingconfigs/status
+  - fleetconfigs/status
+  - fleets/status
+  - fleettokens/status
+  verbs:
+  - update
+# Org-wide kinds: finalizer changes where the OwnerReferencesPermissionEnforcement admission plugin is on
+- apiGroups:
+  - openobserve.ai
+  resources:
+  - orgsettings/finalizers
+  - alertcalibrationconfigs/finalizers
+  - fleetsettings/finalizers
+  - oncallroutingconfigs/finalizers
+  - fleetconfigs/finalizers
+  - fleets/finalizers
+  - fleettokens/finalizers
+  verbs:
+  - update
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $fullname | quote }}
+  labels:
+    {{- include "o2-k8s-operator.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $fullname | quote }}
+subjects:
+- kind: ServiceAccount
+  name: {{ $sa | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+{{- if .Values.rbac.secretsClusterWide }}
+---
+# pkg/configref reads a Config's credentials and CA Secret by name (never cached)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $fullname }}-secrets
+  labels:
+    {{- include "o2-k8s-operator.labels" . | nindent 4 }}
+rules:
+- apiGroups:
+  - ""
+  resources:
+  - secrets
+  verbs:
+  - get
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $fullname }}-secrets
+  labels:
+    {{- include "o2-k8s-operator.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $fullname }}-secrets
+subjects:
+- kind: ServiceAccount
+  name: {{ $sa | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+{{- else }}
+{{- range .Values.rbac.secretNamespaces }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $fullname }}-secrets
+  namespace: {{ . | quote }}
+  labels:
+    {{- include "o2-k8s-operator.labels" $ | nindent 4 }}
+rules:
+- apiGroups:
+  - ""
+  resources:
+  - secrets
+  verbs:
+  - get
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $fullname }}-secrets
+  namespace: {{ . | quote }}
+  labels:
+    {{- include "o2-k8s-operator.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $fullname }}-secrets
+subjects:
+- kind: ServiceAccount
+  name: {{ $sa | quote }}
+  namespace: {{ $.Release.Namespace | quote }}
+{{- end }}
+{{- end }}
+---
+# Unbound unless rbac.secretsWrite: token kinds write their token to a Secret they create and own, never another
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $fullname }}-secrets-write
+  labels:
+    {{- include "o2-k8s-operator.labels" . | nindent 4 }}
+rules:
+- apiGroups:
+  - ""
+  resources:
+  - secrets
+  verbs:
+  - create
+  - update
+{{- if .Values.rbac.secretsWrite }}
+{{- if .Values.rbac.secretsClusterWide }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $fullname }}-secrets-write
+  labels:
+    {{- include "o2-k8s-operator.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $fullname }}-secrets-write
+subjects:
+- kind: ServiceAccount
+  name: {{ $sa | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+{{- else }}
+{{- range .Values.rbac.secretNamespaces }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $fullname }}-secrets-write
+  namespace: {{ . | quote }}
+  labels:
+    {{- include "o2-k8s-operator.labels" $ | nindent 4 }}
+rules:
+- apiGroups:
+  - ""
+  resources:
+  - secrets
+  verbs:
+  - create
+  - update
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $fullname }}-secrets-write
+  namespace: {{ . | quote }}
+  labels:
+    {{- include "o2-k8s-operator.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $fullname }}-secrets-write
+subjects:
+- kind: ServiceAccount
+  name: {{ $sa | quote }}
+  namespace: {{ $.Release.Namespace | quote }}
+{{- end }}
+{{- end }}
+{{- end }}
+---
+# controller-runtime's default "leases" lock (get, create, update) in the release namespace
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $fullname }}-leader-election
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "o2-k8s-operator.labels" . | nindent 4 }}
+rules:
+- apiGroups:
+  - coordination.k8s.io
+  resources:
+  - leases
+  verbs:
+  - get
+  - create
+  - update
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $fullname }}-leader-election
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "o2-k8s-operator.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $fullname }}-leader-election
+subjects:
+- kind: ServiceAccount
+  name: {{ $sa | quote }}
+  namespace: {{ .Release.Namespace | quote }}

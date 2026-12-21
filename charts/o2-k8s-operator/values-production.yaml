@@ -1,0 +1,56 @@
+# Hardened values for a production install of o2-k8s-operator. Layer it over the chart defaults:
+#
+#   helm install o2-k8s-operator openobserve/o2-k8s-operator -n o2operator --create-namespace \
+#     -f values-production.yaml
+#
+# Replace the example endpoints and namespaces with your own before installing. See "Production hardening"
+# in the chart README.
+
+rbac:
+  # Read Secrets only in the namespaces below, never cluster-wide.
+  secretsClusterWide: false
+  # Every namespace that holds a Config (its credentials Secret and CA Secret live there). A Config in any
+  # other namespace goes Ready=False with a forbidden error until its namespace is added here.
+  secretNamespaces:
+    - team-a
+    - team-b
+  # No Secret writes. Turn on for FleetToken (always) or for IngestionToken, OpenObserveServiceAccount and
+  # IncidentIntegration with tokenSecretRef; the grant is then a Role and RoleBinding in each namespace above.
+  secretsWrite: false
+
+config:
+  # Required: the OpenObserve URL prefixes Configs may send credentials to (scheme, host and port exactly).
+  allowedEndpoints:
+    - https://openobserve.example.com
+  # Never accept an endpoint outside the allowlist.
+  allowAnyEndpoint: false
+  # TLS only, with verification; use a Config's caBundleSecretRef for a private CA.
+  allowInsecureEndpoints: false
+  # Org-wide kinds stay off: whoever may create identity kinds can mint OpenObserve credentials.
+  identityKinds: []
+  orgKinds: []
+  # PrometheusRuleBindings read rules only from their own namespace.
+  promruleCrossNamespaceBindings: []
+
+# Pin the image by digest (image.digest: sha256:...) once you have verified it; see the operator's SECURITY.md.
+
+webhook:
+  # Reject changes while the operator cannot validate them.
+  failurePolicy: Fail
+
+replicaCount: 2
+
+leaderElection:
+  enabled: true
+
+pdb:
+  enabled: true
+  minAvailable: 1
+
+resources:
+  requests:
+    cpu: 200m
+    memory: 256Mi
+  limits:
+    cpu: 1000m
+    memory: 1Gi

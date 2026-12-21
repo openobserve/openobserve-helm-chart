@@ -1,0 +1,53 @@
+{{- $fullname := include "o2-k8s-operator.fullname" . -}}
+The OpenObserve operator {{ include "o2-k8s-operator.image" . }} is installed in namespace {{ .Release.Namespace }}.
+
+Check it is running:
+
+  kubectl -n {{ .Release.Namespace }} rollout status deployment/{{ $fullname }}
+  kubectl -n {{ .Release.Namespace }} logs deployment/{{ $fullname }}
+{{- if include "o2-k8s-operator.noEndpointAllowed" . }}
+
+WARNING: no OpenObserve endpoint is allowed (config.allowedEndpoints is empty).
+Every Config will be refused (Ready=False, reason EndpointRefused) and no credentials
+are read or sent until you allow the URLs your Configs use, for example:
+
+  helm upgrade {{ .Release.Name }} openobserve/o2-k8s-operator -n {{ .Release.Namespace }} --reuse-values \
+    --set 'config.allowedEndpoints={https://openobserve.example.com}'
+{{- else if .Values.config.allowAnyEndpoint }}
+
+WARNING: config.allowAnyEndpoint is true. Anyone who can write a Config can send that
+namespace's credentials Secret to any host.
+{{- else }}
+
+Configs may use: {{ join ", " .Values.config.allowedEndpoints }}
+{{- end }}
+{{- if .Values.config.allowInsecureEndpoints }}
+
+WARNING: config.allowInsecureEndpoints is true: http:// endpoints and tlsVerify: false are accepted.
+{{- end }}
+{{- if not .Values.webhook.enabled }}
+
+The admission webhook is disabled: resources are checked only by the CRD schemas, and
+problems show up in each resource's Ready condition instead of at apply time.
+{{- else if .Values.webhook.certManager.enabled }}
+
+The webhook certificate is issued by cert-manager (Certificate {{ include "o2-k8s-operator.webhookCertName" . }}).
+{{- end }}
+{{- if .Values.rbac.secretsClusterWide }}
+
+Hardening: the operator can read Secrets in every namespace (rbac.secretsClusterWide=true); for production set rbac.secretsClusterWide=false and rbac.secretNamespaces, as in the chart's values-production.yaml.
+{{- else if empty .Values.rbac.secretNamespaces }}
+
+WARNING: rbac.secretsClusterWide is false and rbac.secretNamespaces is empty, so the operator
+cannot read any credentials Secret. List the namespaces that hold Configs in rbac.secretNamespaces.
+{{- end }}
+{{- $orgKinds := .Values.config.orgKinds }}
+{{- if and (or (has "all" $orgKinds) (has "FleetToken" $orgKinds)) (not .Values.config.orgKindsObserveOnly) (not .Values.rbac.secretsWrite) }}
+
+WARNING: FleetToken is enabled but rbac.secretsWrite is false. A FleetToken stores its token only in a
+Secret the operator creates, so every FleetToken reports SecretWriteForbidden until you set rbac.secretsWrite=true.
+{{- end }}
+
+Next, create a credentials Secret and a Config next to your resources:
+
+  https://github.com/openobserve/o2-k8s-operator/blob/main/docs/guides/getting-started.md

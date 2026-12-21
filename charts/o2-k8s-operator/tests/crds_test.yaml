@@ -1,0 +1,206 @@
+suite: CRDs
+templates:
+  # every generated CRD, so a new or changed one is covered by the switches below
+  - templates/crds/*.yaml
+release:
+  name: o2-k8s-operator
+  namespace: o2-system
+tests:
+  - it: renders every openobserve.ai CRD, kept on uninstall
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: CustomResourceDefinition
+      - equal:
+          path: spec.group
+          value: openobserve.ai
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+      - equal:
+          path: metadata.labels["app.kubernetes.io/part-of"]
+          value: o2-k8s-operator
+      - equal:
+          path: spec.versions[0].name
+          value: v1alpha1
+  - it: names each CRD after its file
+    template: templates/crds/o2prometheusrulebindings.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: prometheusrulebindings.openobserve.ai
+      - equal:
+          path: spec.names.kind
+          value: PrometheusRuleBinding
+  - it: renders no CRDs with crds.install false
+    set:
+      crds.install: false
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: drops the keep annotation with crds.keep false
+    set:
+      crds.keep: false
+    asserts:
+      - notExists:
+          path: metadata.annotations
+  - it: refuses a null crds.keep instead of dropping the keep annotation
+    set:
+      crds.keep: null
+    asserts:
+      - failedTemplate:
+          errorPattern: keep
+  - it: refuses a null crds.install
+    set:
+      crds.install: null
+    asserts:
+      - failedTemplate:
+          errorPattern: install
+  - it: renders the Folder CRD with immutable type and org
+    template: templates/crds/o2folders.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: folders.openobserve.ai
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.type.x-kubernetes-validations[0].rule
+          value: self == oldSelf
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.type.enum
+          value: [dashboards, alerts, reports, synthetics, downtimes]
+  - it: renders the Stream CRD with immutable name, type and org and Retain by default
+    template: templates/crds/o2streams.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: streams.openobserve.ai
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.name.x-kubernetes-validations[0].rule
+          value: self == oldSelf
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.streamType.x-kubernetes-validations[0].rule
+          value: self == oldSelf
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.deletionPolicy.default
+          value: Retain
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.deletionPolicy.enum
+          value: [Retain, Delete]
+  - it: renders the SavedView CRD with an immutable type defaulting to logs
+    template: templates/crds/o2savedviews.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: savedviews.openobserve.ai
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.viewType.default
+          value: logs
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.viewType.x-kubernetes-validations[0].rule
+          value: self == oldSelf
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.data.x-kubernetes-preserve-unknown-fields
+          value: true
+  - it: renders the CompositeAlert CRD with 2 to 10 children, each by alertRef or alertId
+    template: templates/crds/o2compositealerts.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: compositealerts.openobserve.ai
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.children.minItems
+          value: 2
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.children.maxItems
+          value: 10
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.children.items.x-kubernetes-validations[0].rule
+          value: has(self.alertRef) != has(self.alertId)
+  - it: renders the SLO CRD with one indicator and the server's windows
+    template: templates/crds/o2slos.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: slos.openobserve.ai
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.windowSecs.enum
+          value: [604800, 2592000, 7776000]
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.sliceIntervalSecs.enum
+          value: [60, 300]
+      - exists:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.sli.x-kubernetes-validations[0].rule
+  - it: renders the Synthetic CRD with an immutable type and Secret-only credentials
+    template: templates/crds/o2synthetics.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: synthetics.openobserve.ai
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.type.x-kubernetes-validations[0].rule
+          value: self == oldSelf
+      - exists:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.auth.properties.secretRef
+      - notExists:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.auth.properties.password
+  - it: renders the AnomalyAlert CRD with an immutable stream
+    template: templates/crds/o2anomalyalerts.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: anomalyalerts.openobserve.ai
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.streamName.x-kubernetes-validations[0].rule
+          value: self == oldSelf
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.detectionFunction.enum
+          value: [count, avg, sum, min, max, p50, p95, p99]
+  - it: renders the Downtime CRD with at least one target
+    template: templates/crds/o2downtimes.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: downtimes.openobserve.ai
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.targets.minItems
+          value: 1
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.targets.items.properties.module.enum
+          value: [alerts, anomaly_detections, synthetics, slos]
+  - it: renders the RegexPattern CRD with an immutable name
+    template: templates/crds/o2regexpatterns.yaml
+    asserts:
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.name.x-kubernetes-validations[0].rule
+          value: self == oldSelf
+  - it: renders the StreamPatternAssociation CRD with the server's policies
+    template: templates/crds/o2streampatternassociations.yaml
+    asserts:
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.policy.enum
+          value: [Redact, Hash, DropField, Detect]
+  - it: renders the OncallTeam CRD with people from Secrets
+    template: templates/crds/o2oncallteams.yaml
+    asserts:
+      - exists:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.members.items.properties.emailFrom
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.escalationPolicy.properties.rungs.maxItems
+          value: 5
+  - it: renders the OncallOwnershipRule CRD with at least one dimension
+    template: templates/crds/o2oncallownershiprules.yaml
+    asserts:
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.dimensions.minProperties
+          value: 1
+  - it: renders the IncidentIntegration CRD with an immutable source type and a token Secret
+    template: templates/crds/o2incidentintegrations.yaml
+    asserts:
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.sourceType.x-kubernetes-validations[0].rule
+          value: self == oldSelf
+      - exists:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.tokenSecretRef
+      - notExists:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.status.properties.token

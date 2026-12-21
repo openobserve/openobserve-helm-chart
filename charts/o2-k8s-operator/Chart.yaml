@@ -1,0 +1,44 @@
+apiVersion: v2
+name: o2-k8s-operator
+description: Kubernetes operator that manages OpenObserve alerts, alert templates, destinations, functions, pipelines and dashboards as custom resources, and syncs PrometheusRules into OpenObserve alerts.
+
+# A chart can be either an 'application' or a 'library' chart.
+type: application
+
+# This is the chart version. This version number should be incremented each time you make changes
+# to the chart and its templates, including the app version.
+# Versions are expected to follow Semantic Versioning (https://semver.org/)
+version: 0.1.0
+
+# This is the version number of the application being deployed: the o2-k8s-operator image tag.
+appVersion: "v2.0.0"
+
+kubeVersion: ">=1.28.0-0"
+maintainers:
+  - name: OpenObserve
+    email: hello@openobserve.ai
+    url: https://openobserve.ai
+home: https://openobserve.ai
+icon: https://openobserve.ai/img/logo/logo.svg
+sources:
+  - https://github.com/openobserve/openobserve-helm-chart
+  - https://github.com/openobserve/o2-k8s-operator
+keywords:
+  - openobserve
+  - operator
+  - observability
+  - alerts
+  - dashboards
+  - pipelines
+  - prometheusrule
+  - gitops
+annotations:
+  artifacthub.io/category: monitoring-logging
+  artifacthub.io/license: Apache-2.0
+  artifacthub.io/operator: "true"
+  artifacthub.io/operatorCapabilities: Basic Install
+  artifacthub.io/links: |
+    - name: Documentation
+      url: https://github.com/openobserve/o2-k8s-operator/tree/main/docs
+    - name: Source
+      url: https://github.com/openobserve/openobserve-helm-chart
