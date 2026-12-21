@@ -351,9 +351,9 @@ tests:
           pattern: ^LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0t
       - notExists:
           path: metadata.annotations
-  - it: reuses the Secret in the cluster on upgrade, and caBundle equals its CA
+  - it: reuses on upgrade the Secret this chart generated, and every caBundle is its CA, not the serving certificate
     template: templates/webhook.yaml
-    kubernetesProvider: &existingCert
+    kubernetesProvider:
       scheme:
         "v1/Secret":
           gvr:
@@ -366,11 +366,14 @@ tests:
           metadata:
             name: o2-k8s-operator-webhook-cert
             namespace: o2-system
+            annotations:
+              openobserve.ai/webhook-cert-not-after: "4102444800"
+              openobserve.ai/webhook-cert-checksum: "40245b669f8c570e249469dc2093736afc4e7f4db4e96d1bcd2d760d238c466a"
           data: &storedCert
-            # a self-signed test certificate and its throwaway EC key
-            ca.crt: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJsVENDQVR5Z0F3SUJBZ0lVS2Z2ZnBLdW5ReEZkdklYSE1SaTdDL0RaYzBNd0NnWUlLb1pJemowRUF3SXcKTURFdU1Dd0dBMVVFQXd3bGJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN1YnpJdGMzbHpkR1Z0TG5OMgpZekFnRncweU5qRXlNakV3TkRRNE1qVmFHQTh5TVRJMk1URXlOekEwTkRneU5Wb3dNREV1TUN3R0ExVUVBd3dsCmJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN1YnpJdGMzbHpkR1Z0TG5OMll6QlpNQk1HQnlxR1NNNDkKQWdFR0NDcUdTTTQ5QXdFSEEwSUFCTW9qc2hHUXRLR0Y4ekozeE40TVU5OWdzQ0NCSHNoYkMrVklFNThFc2VFVgp4NDFyaStaYy9QVm5MRmV5VFJwM09wNXhNNlJSUlNxL3dFY2xRY3R5VUpHak1qQXdNQjBHQTFVZERnUVdCQlIxCkVBbWxJejhuWURyOWU5cDJ5R2pXYUd1R2Z6QVBCZ05WSFJNQkFmOEVCVEFEQVFIL01Bb0dDQ3FHU000OUJBTUMKQTBjQU1FUUNJRzBVK1NOZkJUeGYvemU2SERMcnVhb1VCdThhb1B2MXQvUFRpOUNxMEFmc0FpQk9yUk10L3lnVgovY2pMaXhmTlg2SU03cXZEZjBJNGFleUwyTG5EMGs1Y2NBPT0KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
-            tls.crt: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJsVENDQVR5Z0F3SUJBZ0lVS2Z2ZnBLdW5ReEZkdklYSE1SaTdDL0RaYzBNd0NnWUlLb1pJemowRUF3SXcKTURFdU1Dd0dBMVVFQXd3bGJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN1YnpJdGMzbHpkR1Z0TG5OMgpZekFnRncweU5qRXlNakV3TkRRNE1qVmFHQTh5TVRJMk1URXlOekEwTkRneU5Wb3dNREV1TUN3R0ExVUVBd3dsCmJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN1YnpJdGMzbHpkR1Z0TG5OMll6QlpNQk1HQnlxR1NNNDkKQWdFR0NDcUdTTTQ5QXdFSEEwSUFCTW9qc2hHUXRLR0Y4ekozeE40TVU5OWdzQ0NCSHNoYkMrVklFNThFc2VFVgp4NDFyaStaYy9QVm5MRmV5VFJwM09wNXhNNlJSUlNxL3dFY2xRY3R5VUpHak1qQXdNQjBHQTFVZERnUVdCQlIxCkVBbWxJejhuWURyOWU5cDJ5R2pXYUd1R2Z6QVBCZ05WSFJNQkFmOEVCVEFEQVFIL01Bb0dDQ3FHU000OUJBTUMKQTBjQU1FUUNJRzBVK1NOZkJUeGYvemU2SERMcnVhb1VCdThhb1B2MXQvUFRpOUNxMEFmc0FpQk9yUk10L3lnVgovY2pMaXhmTlg2SU03cXZEZjBJNGFleUwyTG5EMGs1Y2NBPT0KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
-            tls.key: LS0tLS1CRUdJTiBFQyBQUklWQVRFIEtFWS0tLS0tCk1IY0NBUUVFSVAyTWMzRW1iTGtKY3JuaWFQRXFsUzdaK1drLytoNHlTR3BPR1BmSzlSVlNvQW9HQ0NxR1NNNDkKQXdFSG9VUURRZ0FFeWlPeUVaQzBvWVh6TW5mRTNneFQzMkN3SUlFZXlGc0w1VWdUbndTeDRSWEhqV3VMNWx6OAo5V2NzVjdKTkduYzZubkV6cEZGRktyL0FSeVZCeTNKUWtRPT0KLS0tLS1FTkQgRUMgUFJJVkFURSBLRVktLS0tLQo= # gitleaks:allow
+            ca.crt: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJqekNDQVRhZ0F3SUJBZ0lVVGJvYkRhOTlwTWtnUjVPYjdncHdBRVpwcDJ3d0NnWUlLb1pJemowRUF3SXcKSlRFak1DRUdBMVVFQXd3YWJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN0WTJFd0lCY05Nall4TWpJeApNRGswTWpFeFdoZ1BNakV5TmpFeE1qY3dPVFF5TVRGYU1DVXhJekFoQmdOVkJBTU1HbTh5TFdzNGN5MXZjR1Z5CllYUnZjaTEzWldKb2IyOXJMV05oTUZrd0V3WUhLb1pJemowQ0FRWUlLb1pJemowREFRY0RRZ0FFOXdmOUhYYkcKUHJaZERqUW9uZFFUVkxQVS96RVRLZHFZZmtzT05icTllRGNsSzRaQjJhMFJqTUFxcEF6dDlZeVdweVFtUTB4SgorZk9PQS8yNVVIUU9HcU5DTUVBd0hRWURWUjBPQkJZRUZBdlZ2cFdxaFBKcnk4WFZkaHdzSXpYNmQ3QTdNQThHCkExVWRFd0VCL3dRRk1BTUJBZjh3RGdZRFZSMFBBUUgvQkFRREFnRUdNQW9HQ0NxR1NNNDlCQU1DQTBjQU1FUUMKSURScGhpeFVkbHJzMEhucGJXZlZVSFZaUURWU3pKaHRQWFQ2MldtWEdhOTlBaUFrT2F3UXRES2JaSmNnZGVFZwpacXUzVUVVLzFSRzYxM3BWYnpkcG1MWDJodz09Ci0tLS0tRU5EIENFUlRJRklDQVRFLS0tLS0K
+            tls.crt: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJyVENDQVZPZ0F3SUJBZ0lVSVM1WTdpOEZjVmZqc293cE5vVFNGakhPeHhzd0NnWUlLb1pJemowRUF3SXcKSlRFak1DRUdBMVVFQXd3YWJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN0WTJFd0lCY05Nall4TWpJeApNRGswTWpFeFdoZ1BNakV5TmpFeE1qY3dPVFF5TVRGYU1EQXhMakFzQmdOVkJBTU1KVzh5TFdzNGN5MXZjR1Z5CllYUnZjaTEzWldKb2IyOXJMbTh5TFhONWMzUmxiUzV6ZG1Nd1dUQVRCZ2NxaGtqT1BRSUJCZ2dxaGtqT1BRTUIKQndOQ0FBU2ppajNiS0lPVXR5L1VzeklUalEyZ0ZFcFdTRHF5QndYdDk3RU5tWElsRHhzZFNwZVlNd0hpQWtYMQpVM21sdmV2OEU4TzlVR01iVGtDeWpjRFJhamF6bzFRd1VqQXdCZ05WSFJFRUtUQW5naVZ2TWkxck9ITXRiM0JsCmNtRjBiM0l0ZDJWaWFHOXZheTV2TWkxemVYTjBaVzB1YzNaak1Ba0dBMVVkRXdRQ01BQXdFd1lEVlIwbEJBd3cKQ2dZSUt3WUJCUVVIQXdFd0NnWUlLb1pJemowRUF3SURTQUF3UlFJZ0lqcnNhT2s0Ykp4eXk5eFZOVTNrMmE4dwpONzlpRDVURWNBMTFtNXNOelk4Q0lRQ0IwS2l5NDRFcjMvcFJFSmY5SUViTEZMcWJmVit5ZUNCYXJrWE9Wdkk4CmtBPT0KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
+            tls.key: LS0tLS1CRUdJTiBFQyBQUklWQVRFIEtFWS0tLS0tCk1IY0NBUUVFSUNjZGtObXYxL0dkcXAxR3VSOHdGNXEwYXdjaFBsdkMwWTJ3TDBoeFJSN3BvQW9HQ0NxR1NNNDkKQXdFSG9VUURRZ0FFbzRvOTJ5aURsTGN2MUxNeUU0ME5vQlJLVmtnNnNnY0Y3ZmV4RFpseUpROGJIVXFYbURNQgo0Z0pGOVZONXBiM3IvQlBEdlZCakcwNUFzbzNBMFdvMnN3PT0KLS0tLS1FTkQgRUMgUFJJVkFURSBLRVktLS0tLQo= # gitleaks:allow
+    # a CA, a serving certificate it signed for o2-k8s-operator-webhook.o2-system.svc, and the throwaway EC key of that certificate
     asserts:
       - equal:
           path: data
@@ -379,12 +382,149 @@ tests:
           path: kind
           value: Secret
       - equal:
+          path: metadata.annotations
+          value:
+            openobserve.ai/webhook-cert-not-after: "4102444800"
+            openobserve.ai/webhook-cert-checksum: 40245b669f8c570e249469dc2093736afc4e7f4db4e96d1bcd2d760d238c466a
+        documentSelector:
+          path: kind
+          value: Secret
+      - equal:
           path: webhooks[*].clientConfig.caBundle
+          value: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJqekNDQVRhZ0F3SUJBZ0lVVGJvYkRhOTlwTWtnUjVPYjdncHdBRVpwcDJ3d0NnWUlLb1pJemowRUF3SXcKSlRFak1DRUdBMVVFQXd3YWJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN0WTJFd0lCY05Nall4TWpJeApNRGswTWpFeFdoZ1BNakV5TmpFeE1qY3dPVFF5TVRGYU1DVXhJekFoQmdOVkJBTU1HbTh5TFdzNGN5MXZjR1Z5CllYUnZjaTEzWldKb2IyOXJMV05oTUZrd0V3WUhLb1pJemowQ0FRWUlLb1pJemowREFRY0RRZ0FFOXdmOUhYYkcKUHJaZERqUW9uZFFUVkxQVS96RVRLZHFZZmtzT05icTllRGNsSzRaQjJhMFJqTUFxcEF6dDlZeVdweVFtUTB4SgorZk9PQS8yNVVIUU9HcU5DTUVBd0hRWURWUjBPQkJZRUZBdlZ2cFdxaFBKcnk4WFZkaHdzSXpYNmQ3QTdNQThHCkExVWRFd0VCL3dRRk1BTUJBZjh3RGdZRFZSMFBBUUgvQkFRREFnRUdNQW9HQ0NxR1NNNDlCQU1DQTBjQU1FUUMKSURScGhpeFVkbHJzMEhucGJXZlZVSFZaUURWU3pKaHRQWFQ2MldtWEdhOTlBaUFrT2F3UXRES2JaSmNnZGVFZwpacXUzVUVVLzFSRzYxM3BWYnpkcG1MWDJodz09Ci0tLS0tRU5EIENFUlRJRklDQVRFLS0tLS0K
+        documentSelector:
+          path: kind
+          value: ValidatingWebhookConfiguration
+      - notEqual:
+          path: webhooks[30].clientConfig.caBundle
+          value: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJyVENDQVZPZ0F3SUJBZ0lVSVM1WTdpOEZjVmZqc293cE5vVFNGakhPeHhzd0NnWUlLb1pJemowRUF3SXcKSlRFak1DRUdBMVVFQXd3YWJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN0WTJFd0lCY05Nall4TWpJeApNRGswTWpFeFdoZ1BNakV5TmpFeE1qY3dPVFF5TVRGYU1EQXhMakFzQmdOVkJBTU1KVzh5TFdzNGN5MXZjR1Z5CllYUnZjaTEzWldKb2IyOXJMbTh5TFhONWMzUmxiUzV6ZG1Nd1dUQVRCZ2NxaGtqT1BRSUJCZ2dxaGtqT1BRTUIKQndOQ0FBU2ppajNiS0lPVXR5L1VzeklUalEyZ0ZFcFdTRHF5QndYdDk3RU5tWElsRHhzZFNwZVlNd0hpQWtYMQpVM21sdmV2OEU4TzlVR01iVGtDeWpjRFJhamF6bzFRd1VqQXdCZ05WSFJFRUtUQW5naVZ2TWkxck9ITXRiM0JsCmNtRjBiM0l0ZDJWaWFHOXZheTV2TWkxemVYTjBaVzB1YzNaak1Ba0dBMVVkRXdRQ01BQXdFd1lEVlIwbEJBd3cKQ2dZSUt3WUJCUVVIQXdFd0NnWUlLb1pJemowRUF3SURTQUF3UlFJZ0lqcnNhT2s0Ykp4eXk5eFZOVTNrMmE4dwpONzlpRDVURWNBMTFtNXNOelk4Q0lRQ0IwS2l5NDRFcjMvcFJFSmY5SUViTEZMcWJmVit5ZUNCYXJrWE9Wdkk4CmtBPT0KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
+        documentSelector:
+          path: kind
+          value: ValidatingWebhookConfiguration
+  - it: regenerates on upgrade when tls.key is not the stored certificate's key
+    template: templates/webhook.yaml
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret # test fixture gitleaks:allow
+          metadata:
+            name: o2-k8s-operator-webhook-cert
+            namespace: o2-system
+            annotations:
+              openobserve.ai/webhook-cert-not-after: "4102444800"
+              openobserve.ai/webhook-cert-checksum: "40245b669f8c570e249469dc2093736afc4e7f4db4e96d1bcd2d760d238c466a"
+          data:
+            ca.crt: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJqekNDQVRhZ0F3SUJBZ0lVVGJvYkRhOTlwTWtnUjVPYjdncHdBRVpwcDJ3d0NnWUlLb1pJemowRUF3SXcKSlRFak1DRUdBMVVFQXd3YWJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN0WTJFd0lCY05Nall4TWpJeApNRGswTWpFeFdoZ1BNakV5TmpFeE1qY3dPVFF5TVRGYU1DVXhJekFoQmdOVkJBTU1HbTh5TFdzNGN5MXZjR1Z5CllYUnZjaTEzWldKb2IyOXJMV05oTUZrd0V3WUhLb1pJemowQ0FRWUlLb1pJemowREFRY0RRZ0FFOXdmOUhYYkcKUHJaZERqUW9uZFFUVkxQVS96RVRLZHFZZmtzT05icTllRGNsSzRaQjJhMFJqTUFxcEF6dDlZeVdweVFtUTB4SgorZk9PQS8yNVVIUU9HcU5DTUVBd0hRWURWUjBPQkJZRUZBdlZ2cFdxaFBKcnk4WFZkaHdzSXpYNmQ3QTdNQThHCkExVWRFd0VCL3dRRk1BTUJBZjh3RGdZRFZSMFBBUUgvQkFRREFnRUdNQW9HQ0NxR1NNNDlCQU1DQTBjQU1FUUMKSURScGhpeFVkbHJzMEhucGJXZlZVSFZaUURWU3pKaHRQWFQ2MldtWEdhOTlBaUFrT2F3UXRES2JaSmNnZGVFZwpacXUzVUVVLzFSRzYxM3BWYnpkcG1MWDJodz09Ci0tLS0tRU5EIENFUlRJRklDQVRFLS0tLS0K
+            tls.crt: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJyVENDQVZPZ0F3SUJBZ0lVSVM1WTdpOEZjVmZqc293cE5vVFNGakhPeHhzd0NnWUlLb1pJemowRUF3SXcKSlRFak1DRUdBMVVFQXd3YWJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN0WTJFd0lCY05Nall4TWpJeApNRGswTWpFeFdoZ1BNakV5TmpFeE1qY3dPVFF5TVRGYU1EQXhMakFzQmdOVkJBTU1KVzh5TFdzNGN5MXZjR1Z5CllYUnZjaTEzWldKb2IyOXJMbTh5TFhONWMzUmxiUzV6ZG1Nd1dUQVRCZ2NxaGtqT1BRSUJCZ2dxaGtqT1BRTUIKQndOQ0FBU2ppajNiS0lPVXR5L1VzeklUalEyZ0ZFcFdTRHF5QndYdDk3RU5tWElsRHhzZFNwZVlNd0hpQWtYMQpVM21sdmV2OEU4TzlVR01iVGtDeWpjRFJhamF6bzFRd1VqQXdCZ05WSFJFRUtUQW5naVZ2TWkxck9ITXRiM0JsCmNtRjBiM0l0ZDJWaWFHOXZheTV2TWkxemVYTjBaVzB1YzNaak1Ba0dBMVVkRXdRQ01BQXdFd1lEVlIwbEJBd3cKQ2dZSUt3WUJCUVVIQXdFd0NnWUlLb1pJemowRUF3SURTQUF3UlFJZ0lqcnNhT2s0Ykp4eXk5eFZOVTNrMmE4dwpONzlpRDVURWNBMTFtNXNOelk4Q0lRQ0IwS2l5NDRFcjMvcFJFSmY5SUViTEZMcWJmVit5ZUNCYXJrWE9Wdkk4CmtBPT0KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
+            tls.key: LS0tLS1CRUdJTiBFQyBQUklWQVRFIEtFWS0tLS0tCk1IY0NBUUVFSUpjU2Z1b1VFSHVjOGpUeWJTRUdoRW1FY2NlWGFPdXRSNXBJQXBxVlF0ZEZvQW9HQ0NxR1NNNDkKQXdFSG9VUURRZ0FFMjlkVHZ2QWNUbVJXWEl4a2pkL0tDOGxwalFKWTA4T1poUndiQXlMNTg5Ujd4ajRyck5DLwo0V3EyaUdES2ZOUlkvR3M0NHdnSE1tVUx0V1RTOW5WUWdBPT0KLS0tLS1FTkQgRUMgUFJJVkFURSBLRVktLS0tLQo= # gitleaks:allow
+    asserts:
+      - notEqual:
+          path: data["tls.crt"]
+          value: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJyVENDQVZPZ0F3SUJBZ0lVSVM1WTdpOEZjVmZqc293cE5vVFNGakhPeHhzd0NnWUlLb1pJemowRUF3SXcKSlRFak1DRUdBMVVFQXd3YWJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN0WTJFd0lCY05Nall4TWpJeApNRGswTWpFeFdoZ1BNakV5TmpFeE1qY3dPVFF5TVRGYU1EQXhMakFzQmdOVkJBTU1KVzh5TFdzNGN5MXZjR1Z5CllYUnZjaTEzWldKb2IyOXJMbTh5TFhONWMzUmxiUzV6ZG1Nd1dUQVRCZ2NxaGtqT1BRSUJCZ2dxaGtqT1BRTUIKQndOQ0FBU2ppajNiS0lPVXR5L1VzeklUalEyZ0ZFcFdTRHF5QndYdDk3RU5tWElsRHhzZFNwZVlNd0hpQWtYMQpVM21sdmV2OEU4TzlVR01iVGtDeWpjRFJhamF6bzFRd1VqQXdCZ05WSFJFRUtUQW5naVZ2TWkxck9ITXRiM0JsCmNtRjBiM0l0ZDJWaWFHOXZheTV2TWkxemVYTjBaVzB1YzNaak1Ba0dBMVVkRXdRQ01BQXdFd1lEVlIwbEJBd3cKQ2dZSUt3WUJCUVVIQXdFd0NnWUlLb1pJemowRUF3SURTQUF3UlFJZ0lqcnNhT2s0Ykp4eXk5eFZOVTNrMmE4dwpONzlpRDVURWNBMTFtNXNOelk4Q0lRQ0IwS2l5NDRFcjMvcFJFSmY5SUViTEZMcWJmVit5ZUNCYXJrWE9Wdkk4CmtBPT0KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
+        documentSelector:
+          path: kind
+          value: Secret
+      - matchRegex:
+          path: data["tls.crt"]
+          pattern: ^LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0t
+        documentSelector:
+          path: kind
+          value: Secret
+      - notEqual:
+          path: webhooks[0].clientConfig.caBundle
+          value: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJqekNDQVRhZ0F3SUJBZ0lVVGJvYkRhOTlwTWtnUjVPYjdncHdBRVpwcDJ3d0NnWUlLb1pJemowRUF3SXcKSlRFak1DRUdBMVVFQXd3YWJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN0WTJFd0lCY05Nall4TWpJeApNRGswTWpFeFdoZ1BNakV5TmpFeE1qY3dPVFF5TVRGYU1DVXhJekFoQmdOVkJBTU1HbTh5TFdzNGN5MXZjR1Z5CllYUnZjaTEzWldKb2IyOXJMV05oTUZrd0V3WUhLb1pJemowQ0FRWUlLb1pJemowREFRY0RRZ0FFOXdmOUhYYkcKUHJaZERqUW9uZFFUVkxQVS96RVRLZHFZZmtzT05icTllRGNsSzRaQjJhMFJqTUFxcEF6dDlZeVdweVFtUTB4SgorZk9PQS8yNVVIUU9HcU5DTUVBd0hRWURWUjBPQkJZRUZBdlZ2cFdxaFBKcnk4WFZkaHdzSXpYNmQ3QTdNQThHCkExVWRFd0VCL3dRRk1BTUJBZjh3RGdZRFZSMFBBUUgvQkFRREFnRUdNQW9HQ0NxR1NNNDlCQU1DQTBjQU1FUUMKSURScGhpeFVkbHJzMEhucGJXZlZVSFZaUURWU3pKaHRQWFQ2MldtWEdhOTlBaUFrT2F3UXRES2JaSmNnZGVFZwpacXUzVUVVLzFSRzYxM3BWYnpkcG1MWDJodz09Ci0tLS0tRU5EIENFUlRJRklDQVRFLS0tLS0K
+        documentSelector:
+          path: kind
+          value: ValidatingWebhookConfiguration
+  - it: regenerates on upgrade when the stored CA was replaced
+    template: templates/webhook.yaml
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret # test fixture gitleaks:allow
+          metadata:
+            name: o2-k8s-operator-webhook-cert
+            namespace: o2-system
+            annotations:
+              openobserve.ai/webhook-cert-not-after: "4102444800"
+              openobserve.ai/webhook-cert-checksum: "40245b669f8c570e249469dc2093736afc4e7f4db4e96d1bcd2d760d238c466a"
+          data:
+            ca.crt: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJsVENDQVR5Z0F3SUJBZ0lVS2Z2ZnBLdW5ReEZkdklYSE1SaTdDL0RaYzBNd0NnWUlLb1pJemowRUF3SXcKTURFdU1Dd0dBMVVFQXd3bGJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN1YnpJdGMzbHpkR1Z0TG5OMgpZekFnRncweU5qRXlNakV3TkRRNE1qVmFHQTh5TVRJMk1URXlOekEwTkRneU5Wb3dNREV1TUN3R0ExVUVBd3dsCmJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN1YnpJdGMzbHpkR1Z0TG5OMll6QlpNQk1HQnlxR1NNNDkKQWdFR0NDcUdTTTQ5QXdFSEEwSUFCTW9qc2hHUXRLR0Y4ekozeE40TVU5OWdzQ0NCSHNoYkMrVklFNThFc2VFVgp4NDFyaStaYy9QVm5MRmV5VFJwM09wNXhNNlJSUlNxL3dFY2xRY3R5VUpHak1qQXdNQjBHQTFVZERnUVdCQlIxCkVBbWxJejhuWURyOWU5cDJ5R2pXYUd1R2Z6QVBCZ05WSFJNQkFmOEVCVEFEQVFIL01Bb0dDQ3FHU000OUJBTUMKQTBjQU1FUUNJRzBVK1NOZkJUeGYvemU2SERMcnVhb1VCdThhb1B2MXQvUFRpOUNxMEFmc0FpQk9yUk10L3lnVgovY2pMaXhmTlg2SU03cXZEZjBJNGFleUwyTG5EMGs1Y2NBPT0KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
+            tls.crt: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJyVENDQVZPZ0F3SUJBZ0lVSVM1WTdpOEZjVmZqc293cE5vVFNGakhPeHhzd0NnWUlLb1pJemowRUF3SXcKSlRFak1DRUdBMVVFQXd3YWJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN0WTJFd0lCY05Nall4TWpJeApNRGswTWpFeFdoZ1BNakV5TmpFeE1qY3dPVFF5TVRGYU1EQXhMakFzQmdOVkJBTU1KVzh5TFdzNGN5MXZjR1Z5CllYUnZjaTEzWldKb2IyOXJMbTh5TFhONWMzUmxiUzV6ZG1Nd1dUQVRCZ2NxaGtqT1BRSUJCZ2dxaGtqT1BRTUIKQndOQ0FBU2ppajNiS0lPVXR5L1VzeklUalEyZ0ZFcFdTRHF5QndYdDk3RU5tWElsRHhzZFNwZVlNd0hpQWtYMQpVM21sdmV2OEU4TzlVR01iVGtDeWpjRFJhamF6bzFRd1VqQXdCZ05WSFJFRUtUQW5naVZ2TWkxck9ITXRiM0JsCmNtRjBiM0l0ZDJWaWFHOXZheTV2TWkxemVYTjBaVzB1YzNaak1Ba0dBMVVkRXdRQ01BQXdFd1lEVlIwbEJBd3cKQ2dZSUt3WUJCUVVIQXdFd0NnWUlLb1pJemowRUF3SURTQUF3UlFJZ0lqcnNhT2s0Ykp4eXk5eFZOVTNrMmE4dwpONzlpRDVURWNBMTFtNXNOelk4Q0lRQ0IwS2l5NDRFcjMvcFJFSmY5SUViTEZMcWJmVit5ZUNCYXJrWE9Wdkk4CmtBPT0KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
+            tls.key: LS0tLS1CRUdJTiBFQyBQUklWQVRFIEtFWS0tLS0tCk1IY0NBUUVFSUNjZGtObXYxL0dkcXAxR3VSOHdGNXEwYXdjaFBsdkMwWTJ3TDBoeFJSN3BvQW9HQ0NxR1NNNDkKQXdFSG9VUURRZ0FFbzRvOTJ5aURsTGN2MUxNeUU0ME5vQlJLVmtnNnNnY0Y3ZmV4RFpseUpROGJIVXFYbURNQgo0Z0pGOVZONXBiM3IvQlBEdlZCakcwNUFzbzNBMFdvMnN3PT0KLS0tLS1FTkQgRUMgUFJJVkFURSBLRVktLS0tLQo= # gitleaks:allow
+    asserts:
+      - notEqual:
+          path: data["tls.crt"]
+          value: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJyVENDQVZPZ0F3SUJBZ0lVSVM1WTdpOEZjVmZqc293cE5vVFNGakhPeHhzd0NnWUlLb1pJemowRUF3SXcKSlRFak1DRUdBMVVFQXd3YWJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN0WTJFd0lCY05Nall4TWpJeApNRGswTWpFeFdoZ1BNakV5TmpFeE1qY3dPVFF5TVRGYU1EQXhMakFzQmdOVkJBTU1KVzh5TFdzNGN5MXZjR1Z5CllYUnZjaTEzWldKb2IyOXJMbTh5TFhONWMzUmxiUzV6ZG1Nd1dUQVRCZ2NxaGtqT1BRSUJCZ2dxaGtqT1BRTUIKQndOQ0FBU2ppajNiS0lPVXR5L1VzeklUalEyZ0ZFcFdTRHF5QndYdDk3RU5tWElsRHhzZFNwZVlNd0hpQWtYMQpVM21sdmV2OEU4TzlVR01iVGtDeWpjRFJhamF6bzFRd1VqQXdCZ05WSFJFRUtUQW5naVZ2TWkxck9ITXRiM0JsCmNtRjBiM0l0ZDJWaWFHOXZheTV2TWkxemVYTjBaVzB1YzNaak1Ba0dBMVVkRXdRQ01BQXdFd1lEVlIwbEJBd3cKQ2dZSUt3WUJCUVVIQXdFd0NnWUlLb1pJemowRUF3SURTQUF3UlFJZ0lqcnNhT2s0Ykp4eXk5eFZOVTNrMmE4dwpONzlpRDVURWNBMTFtNXNOelk4Q0lRQ0IwS2l5NDRFcjMvcFJFSmY5SUViTEZMcWJmVit5ZUNCYXJrWE9Wdkk4CmtBPT0KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
+        documentSelector:
+          path: kind
+          value: Secret
+      - matchRegex:
+          path: data["tls.crt"]
+          pattern: ^LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0t
+        documentSelector:
+          path: kind
+          value: Secret
+      - notEqual:
+          path: webhooks[0].clientConfig.caBundle
           value: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJsVENDQVR5Z0F3SUJBZ0lVS2Z2ZnBLdW5ReEZkdklYSE1SaTdDL0RaYzBNd0NnWUlLb1pJemowRUF3SXcKTURFdU1Dd0dBMVVFQXd3bGJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN1YnpJdGMzbHpkR1Z0TG5OMgpZekFnRncweU5qRXlNakV3TkRRNE1qVmFHQTh5TVRJMk1URXlOekEwTkRneU5Wb3dNREV1TUN3R0ExVUVBd3dsCmJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN1YnpJdGMzbHpkR1Z0TG5OMll6QlpNQk1HQnlxR1NNNDkKQWdFR0NDcUdTTTQ5QXdFSEEwSUFCTW9qc2hHUXRLR0Y4ekozeE40TVU5OWdzQ0NCSHNoYkMrVklFNThFc2VFVgp4NDFyaStaYy9QVm5MRmV5VFJwM09wNXhNNlJSUlNxL3dFY2xRY3R5VUpHak1qQXdNQjBHQTFVZERnUVdCQlIxCkVBbWxJejhuWURyOWU5cDJ5R2pXYUd1R2Z6QVBCZ05WSFJNQkFmOEVCVEFEQVFIL01Bb0dDQ3FHU000OUJBTUMKQTBjQU1FUUNJRzBVK1NOZkJUeGYvemU2SERMcnVhb1VCdThhb1B2MXQvUFRpOUNxMEFmc0FpQk9yUk10L3lnVgovY2pMaXhmTlg2SU03cXZEZjBJNGFleUwyTG5EMGs1Y2NBPT0KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
         documentSelector:
           path: kind
           value: ValidatingWebhookConfiguration
-  - it: refuses to reuse a Secret whose certificate is not PEM, naming the fix
+  - it: regenerates on upgrade an expired certificate
+    template: templates/webhook.yaml
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret # test fixture gitleaks:allow
+          metadata:
+            name: o2-k8s-operator-webhook-cert
+            namespace: o2-system
+            annotations:
+              openobserve.ai/webhook-cert-not-after: "1577836800"
+              openobserve.ai/webhook-cert-checksum: "6c4835bad489c23dd3f370727137fd95788990829372ae9cd8305879a83339ac"
+          data:
+            ca.crt: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJqekNDQVRhZ0F3SUJBZ0lVVGJvYkRhOTlwTWtnUjVPYjdncHdBRVpwcDJ3d0NnWUlLb1pJemowRUF3SXcKSlRFak1DRUdBMVVFQXd3YWJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN0WTJFd0lCY05Nall4TWpJeApNRGswTWpFeFdoZ1BNakV5TmpFeE1qY3dPVFF5TVRGYU1DVXhJekFoQmdOVkJBTU1HbTh5TFdzNGN5MXZjR1Z5CllYUnZjaTEzWldKb2IyOXJMV05oTUZrd0V3WUhLb1pJemowQ0FRWUlLb1pJemowREFRY0RRZ0FFOXdmOUhYYkcKUHJaZERqUW9uZFFUVkxQVS96RVRLZHFZZmtzT05icTllRGNsSzRaQjJhMFJqTUFxcEF6dDlZeVdweVFtUTB4SgorZk9PQS8yNVVIUU9HcU5DTUVBd0hRWURWUjBPQkJZRUZBdlZ2cFdxaFBKcnk4WFZkaHdzSXpYNmQ3QTdNQThHCkExVWRFd0VCL3dRRk1BTUJBZjh3RGdZRFZSMFBBUUgvQkFRREFnRUdNQW9HQ0NxR1NNNDlCQU1DQTBjQU1FUUMKSURScGhpeFVkbHJzMEhucGJXZlZVSFZaUURWU3pKaHRQWFQ2MldtWEdhOTlBaUFrT2F3UXRES2JaSmNnZGVFZwpacXUzVUVVLzFSRzYxM3BWYnpkcG1MWDJodz09Ci0tLS0tRU5EIENFUlRJRklDQVRFLS0tLS0K
+            tls.crt: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJyVENDQVZPZ0F3SUJBZ0lVSVM1WTdpOEZjVmZqc293cE5vVFNGakhPeHhzd0NnWUlLb1pJemowRUF3SXcKSlRFak1DRUdBMVVFQXd3YWJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN0WTJFd0lCY05Nall4TWpJeApNRGswTWpFeFdoZ1BNakV5TmpFeE1qY3dPVFF5TVRGYU1EQXhMakFzQmdOVkJBTU1KVzh5TFdzNGN5MXZjR1Z5CllYUnZjaTEzWldKb2IyOXJMbTh5TFhONWMzUmxiUzV6ZG1Nd1dUQVRCZ2NxaGtqT1BRSUJCZ2dxaGtqT1BRTUIKQndOQ0FBU2ppajNiS0lPVXR5L1VzeklUalEyZ0ZFcFdTRHF5QndYdDk3RU5tWElsRHhzZFNwZVlNd0hpQWtYMQpVM21sdmV2OEU4TzlVR01iVGtDeWpjRFJhamF6bzFRd1VqQXdCZ05WSFJFRUtUQW5naVZ2TWkxck9ITXRiM0JsCmNtRjBiM0l0ZDJWaWFHOXZheTV2TWkxemVYTjBaVzB1YzNaak1Ba0dBMVVkRXdRQ01BQXdFd1lEVlIwbEJBd3cKQ2dZSUt3WUJCUVVIQXdFd0NnWUlLb1pJemowRUF3SURTQUF3UlFJZ0lqcnNhT2s0Ykp4eXk5eFZOVTNrMmE4dwpONzlpRDVURWNBMTFtNXNOelk4Q0lRQ0IwS2l5NDRFcjMvcFJFSmY5SUViTEZMcWJmVit5ZUNCYXJrWE9Wdkk4CmtBPT0KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
+            tls.key: LS0tLS1CRUdJTiBFQyBQUklWQVRFIEtFWS0tLS0tCk1IY0NBUUVFSUNjZGtObXYxL0dkcXAxR3VSOHdGNXEwYXdjaFBsdkMwWTJ3TDBoeFJSN3BvQW9HQ0NxR1NNNDkKQXdFSG9VUURRZ0FFbzRvOTJ5aURsTGN2MUxNeUU0ME5vQlJLVmtnNnNnY0Y3ZmV4RFpseUpROGJIVXFYbURNQgo0Z0pGOVZONXBiM3IvQlBEdlZCakcwNUFzbzNBMFdvMnN3PT0KLS0tLS1FTkQgRUMgUFJJVkFURSBLRVktLS0tLQo= # gitleaks:allow
+    asserts:
+      - notEqual:
+          path: data["tls.crt"]
+          value: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJyVENDQVZPZ0F3SUJBZ0lVSVM1WTdpOEZjVmZqc293cE5vVFNGakhPeHhzd0NnWUlLb1pJemowRUF3SXcKSlRFak1DRUdBMVVFQXd3YWJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN0WTJFd0lCY05Nall4TWpJeApNRGswTWpFeFdoZ1BNakV5TmpFeE1qY3dPVFF5TVRGYU1EQXhMakFzQmdOVkJBTU1KVzh5TFdzNGN5MXZjR1Z5CllYUnZjaTEzWldKb2IyOXJMbTh5TFhONWMzUmxiUzV6ZG1Nd1dUQVRCZ2NxaGtqT1BRSUJCZ2dxaGtqT1BRTUIKQndOQ0FBU2ppajNiS0lPVXR5L1VzeklUalEyZ0ZFcFdTRHF5QndYdDk3RU5tWElsRHhzZFNwZVlNd0hpQWtYMQpVM21sdmV2OEU4TzlVR01iVGtDeWpjRFJhamF6bzFRd1VqQXdCZ05WSFJFRUtUQW5naVZ2TWkxck9ITXRiM0JsCmNtRjBiM0l0ZDJWaWFHOXZheTV2TWkxemVYTjBaVzB1YzNaak1Ba0dBMVVkRXdRQ01BQXdFd1lEVlIwbEJBd3cKQ2dZSUt3WUJCUVVIQXdFd0NnWUlLb1pJemowRUF3SURTQUF3UlFJZ0lqcnNhT2s0Ykp4eXk5eFZOVTNrMmE4dwpONzlpRDVURWNBMTFtNXNOelk4Q0lRQ0IwS2l5NDRFcjMvcFJFSmY5SUViTEZMcWJmVit5ZUNCYXJrWE9Wdkk4CmtBPT0KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
+        documentSelector:
+          path: kind
+          value: Secret
+      - matchRegex:
+          path: data["tls.crt"]
+          pattern: ^LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0t
+        documentSelector:
+          path: kind
+          value: Secret
+      - notEqual:
+          path: webhooks[0].clientConfig.caBundle
+          value: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJqekNDQVRhZ0F3SUJBZ0lVVGJvYkRhOTlwTWtnUjVPYjdncHdBRVpwcDJ3d0NnWUlLb1pJemowRUF3SXcKSlRFak1DRUdBMVVFQXd3YWJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN0WTJFd0lCY05Nall4TWpJeApNRGswTWpFeFdoZ1BNakV5TmpFeE1qY3dPVFF5TVRGYU1DVXhJekFoQmdOVkJBTU1HbTh5TFdzNGN5MXZjR1Z5CllYUnZjaTEzWldKb2IyOXJMV05oTUZrd0V3WUhLb1pJemowQ0FRWUlLb1pJemowREFRY0RRZ0FFOXdmOUhYYkcKUHJaZERqUW9uZFFUVkxQVS96RVRLZHFZZmtzT05icTllRGNsSzRaQjJhMFJqTUFxcEF6dDlZeVdweVFtUTB4SgorZk9PQS8yNVVIUU9HcU5DTUVBd0hRWURWUjBPQkJZRUZBdlZ2cFdxaFBKcnk4WFZkaHdzSXpYNmQ3QTdNQThHCkExVWRFd0VCL3dRRk1BTUJBZjh3RGdZRFZSMFBBUUgvQkFRREFnRUdNQW9HQ0NxR1NNNDlCQU1DQTBjQU1FUUMKSURScGhpeFVkbHJzMEhucGJXZlZVSFZaUURWU3pKaHRQWFQ2MldtWEdhOTlBaUFrT2F3UXRES2JaSmNnZGVFZwpacXUzVUVVLzFSRzYxM3BWYnpkcG1MWDJodz09Ci0tLS0tRU5EIENFUlRJRklDQVRFLS0tLS0K
+        documentSelector:
+          path: kind
+          value: ValidatingWebhookConfiguration
+  - it: regenerates on upgrade a Secret without the chart's checksum, such as one chart 0.1.0 wrote
     template: templates/webhook.yaml
     kubernetesProvider:
       scheme:
@@ -400,34 +540,57 @@ tests:
             name: o2-k8s-operator-webhook-cert
             namespace: o2-system
           data:
-            ca.crt: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJsVENDQVR5Z0F3SUJBZ0lVS2Z2ZnBLdW5ReEZkdklYSE1SaTdDL0RaYzBNd0NnWUlLb1pJemowRUF3SXcKTURFdU1Dd0dBMVVFQXd3bGJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN1YnpJdGMzbHpkR1Z0TG5OMgpZekFnRncweU5qRXlNakV3TkRRNE1qVmFHQTh5TVRJMk1URXlOekEwTkRneU5Wb3dNREV1TUN3R0ExVUVBd3dsCmJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN1YnpJdGMzbHpkR1Z0TG5OMll6QlpNQk1HQnlxR1NNNDkKQWdFR0NDcUdTTTQ5QXdFSEEwSUFCTW9qc2hHUXRLR0Y4ekozeE40TVU5OWdzQ0NCSHNoYkMrVklFNThFc2VFVgp4NDFyaStaYy9QVm5MRmV5VFJwM09wNXhNNlJSUlNxL3dFY2xRY3R5VUpHak1qQXdNQjBHQTFVZERnUVdCQlIxCkVBbWxJejhuWURyOWU5cDJ5R2pXYUd1R2Z6QVBCZ05WSFJNQkFmOEVCVEFEQVFIL01Bb0dDQ3FHU000OUJBTUMKQTBjQU1FUUNJRzBVK1NOZkJUeGYvemU2SERMcnVhb1VCdThhb1B2MXQvUFRpOUNxMEFmc0FpQk9yUk10L3lnVgovY2pMaXhmTlg2SU03cXZEZjBJNGFleUwyTG5EMGs1Y2NBPT0KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
+            ca.crt: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJqekNDQVRhZ0F3SUJBZ0lVVGJvYkRhOTlwTWtnUjVPYjdncHdBRVpwcDJ3d0NnWUlLb1pJemowRUF3SXcKSlRFak1DRUdBMVVFQXd3YWJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN0WTJFd0lCY05Nall4TWpJeApNRGswTWpFeFdoZ1BNakV5TmpFeE1qY3dPVFF5TVRGYU1DVXhJekFoQmdOVkJBTU1HbTh5TFdzNGN5MXZjR1Z5CllYUnZjaTEzWldKb2IyOXJMV05oTUZrd0V3WUhLb1pJemowQ0FRWUlLb1pJemowREFRY0RRZ0FFOXdmOUhYYkcKUHJaZERqUW9uZFFUVkxQVS96RVRLZHFZZmtzT05icTllRGNsSzRaQjJhMFJqTUFxcEF6dDlZeVdweVFtUTB4SgorZk9PQS8yNVVIUU9HcU5DTUVBd0hRWURWUjBPQkJZRUZBdlZ2cFdxaFBKcnk4WFZkaHdzSXpYNmQ3QTdNQThHCkExVWRFd0VCL3dRRk1BTUJBZjh3RGdZRFZSMFBBUUgvQkFRREFnRUdNQW9HQ0NxR1NNNDlCQU1DQTBjQU1FUUMKSURScGhpeFVkbHJzMEhucGJXZlZVSFZaUURWU3pKaHRQWFQ2MldtWEdhOTlBaUFrT2F3UXRES2JaSmNnZGVFZwpacXUzVUVVLzFSRzYxM3BWYnpkcG1MWDJodz09Ci0tLS0tRU5EIENFUlRJRklDQVRFLS0tLS0K
+            tls.crt: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJyVENDQVZPZ0F3SUJBZ0lVSVM1WTdpOEZjVmZqc293cE5vVFNGakhPeHhzd0NnWUlLb1pJemowRUF3SXcKSlRFak1DRUdBMVVFQXd3YWJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN0WTJFd0lCY05Nall4TWpJeApNRGswTWpFeFdoZ1BNakV5TmpFeE1qY3dPVFF5TVRGYU1EQXhMakFzQmdOVkJBTU1KVzh5TFdzNGN5MXZjR1Z5CllYUnZjaTEzWldKb2IyOXJMbTh5TFhONWMzUmxiUzV6ZG1Nd1dUQVRCZ2NxaGtqT1BRSUJCZ2dxaGtqT1BRTUIKQndOQ0FBU2ppajNiS0lPVXR5L1VzeklUalEyZ0ZFcFdTRHF5QndYdDk3RU5tWElsRHhzZFNwZVlNd0hpQWtYMQpVM21sdmV2OEU4TzlVR01iVGtDeWpjRFJhamF6bzFRd1VqQXdCZ05WSFJFRUtUQW5naVZ2TWkxck9ITXRiM0JsCmNtRjBiM0l0ZDJWaWFHOXZheTV2TWkxemVYTjBaVzB1YzNaak1Ba0dBMVVkRXdRQ01BQXdFd1lEVlIwbEJBd3cKQ2dZSUt3WUJCUVVIQXdFd0NnWUlLb1pJemowRUF3SURTQUF3UlFJZ0lqcnNhT2s0Ykp4eXk5eFZOVTNrMmE4dwpONzlpRDVURWNBMTFtNXNOelk4Q0lRQ0IwS2l5NDRFcjMvcFJFSmY5SUViTEZMcWJmVit5ZUNCYXJrWE9Wdkk4CmtBPT0KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
+            tls.key: LS0tLS1CRUdJTiBFQyBQUklWQVRFIEtFWS0tLS0tCk1IY0NBUUVFSUNjZGtObXYxL0dkcXAxR3VSOHdGNXEwYXdjaFBsdkMwWTJ3TDBoeFJSN3BvQW9HQ0NxR1NNNDkKQXdFSG9VUURRZ0FFbzRvOTJ5aURsTGN2MUxNeUU0ME5vQlJLVmtnNnNnY0Y3ZmV4RFpseUpROGJIVXFYbURNQgo0Z0pGOVZONXBiM3IvQlBEdlZCakcwNUFzbzNBMFdvMnN3PT0KLS0tLS1FTkQgRUMgUFJJVkFURSBLRVktLS0tLQo= # gitleaks:allow
+    asserts:
+      - notEqual:
+          path: data["tls.crt"]
+          value: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJyVENDQVZPZ0F3SUJBZ0lVSVM1WTdpOEZjVmZqc293cE5vVFNGakhPeHhzd0NnWUlLb1pJemowRUF3SXcKSlRFak1DRUdBMVVFQXd3YWJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN0WTJFd0lCY05Nall4TWpJeApNRGswTWpFeFdoZ1BNakV5TmpFeE1qY3dPVFF5TVRGYU1EQXhMakFzQmdOVkJBTU1KVzh5TFdzNGN5MXZjR1Z5CllYUnZjaTEzWldKb2IyOXJMbTh5TFhONWMzUmxiUzV6ZG1Nd1dUQVRCZ2NxaGtqT1BRSUJCZ2dxaGtqT1BRTUIKQndOQ0FBU2ppajNiS0lPVXR5L1VzeklUalEyZ0ZFcFdTRHF5QndYdDk3RU5tWElsRHhzZFNwZVlNd0hpQWtYMQpVM21sdmV2OEU4TzlVR01iVGtDeWpjRFJhamF6bzFRd1VqQXdCZ05WSFJFRUtUQW5naVZ2TWkxck9ITXRiM0JsCmNtRjBiM0l0ZDJWaWFHOXZheTV2TWkxemVYTjBaVzB1YzNaak1Ba0dBMVVkRXdRQ01BQXdFd1lEVlIwbEJBd3cKQ2dZSUt3WUJCUVVIQXdFd0NnWUlLb1pJemowRUF3SURTQUF3UlFJZ0lqcnNhT2s0Ykp4eXk5eFZOVTNrMmE4dwpONzlpRDVURWNBMTFtNXNOelk4Q0lRQ0IwS2l5NDRFcjMvcFJFSmY5SUViTEZMcWJmVit5ZUNCYXJrWE9Wdkk4CmtBPT0KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
+        documentSelector:
+          path: kind
+          value: Secret
+      - matchRegex:
+          path: data["tls.crt"]
+          pattern: ^LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0t
+        documentSelector:
+          path: kind
+          value: Secret
+      - notEqual:
+          path: webhooks[0].clientConfig.caBundle
+          value: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJqekNDQVRhZ0F3SUJBZ0lVVGJvYkRhOTlwTWtnUjVPYjdncHdBRVpwcDJ3d0NnWUlLb1pJemowRUF3SXcKSlRFak1DRUdBMVVFQXd3YWJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN0WTJFd0lCY05Nall4TWpJeApNRGswTWpFeFdoZ1BNakV5TmpFeE1qY3dPVFF5TVRGYU1DVXhJekFoQmdOVkJBTU1HbTh5TFdzNGN5MXZjR1Z5CllYUnZjaTEzWldKb2IyOXJMV05oTUZrd0V3WUhLb1pJemowQ0FRWUlLb1pJemowREFRY0RRZ0FFOXdmOUhYYkcKUHJaZERqUW9uZFFUVkxQVS96RVRLZHFZZmtzT05icTllRGNsSzRaQjJhMFJqTUFxcEF6dDlZeVdweVFtUTB4SgorZk9PQS8yNVVIUU9HcU5DTUVBd0hRWURWUjBPQkJZRUZBdlZ2cFdxaFBKcnk4WFZkaHdzSXpYNmQ3QTdNQThHCkExVWRFd0VCL3dRRk1BTUJBZjh3RGdZRFZSMFBBUUgvQkFRREFnRUdNQW9HQ0NxR1NNNDlCQU1DQTBjQU1FUUMKSURScGhpeFVkbHJzMEhucGJXZlZVSFZaUURWU3pKaHRQWFQ2MldtWEdhOTlBaUFrT2F3UXRES2JaSmNnZGVFZwpacXUzVUVVLzFSRzYxM3BWYnpkcG1MWDJodz09Ci0tLS0tRU5EIENFUlRJRklDQVRFLS0tLS0K
+        documentSelector:
+          path: kind
+          value: ValidatingWebhookConfiguration
+  - it: regenerates on upgrade a Secret whose certificate is not PEM
+    template: templates/webhook.yaml
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret # test fixture gitleaks:allow
+          metadata:
+            name: o2-k8s-operator-webhook-cert
+            namespace: o2-system
+            annotations:
+              openobserve.ai/webhook-cert-not-after: "4102444800"
+              openobserve.ai/webhook-cert-checksum: "40245b669f8c570e249469dc2093736afc4e7f4db4e96d1bcd2d760d238c466a"
+          data:
+            ca.crt: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJqekNDQVRhZ0F3SUJBZ0lVVGJvYkRhOTlwTWtnUjVPYjdncHdBRVpwcDJ3d0NnWUlLb1pJemowRUF3SXcKSlRFak1DRUdBMVVFQXd3YWJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN0WTJFd0lCY05Nall4TWpJeApNRGswTWpFeFdoZ1BNakV5TmpFeE1qY3dPVFF5TVRGYU1DVXhJekFoQmdOVkJBTU1HbTh5TFdzNGN5MXZjR1Z5CllYUnZjaTEzWldKb2IyOXJMV05oTUZrd0V3WUhLb1pJemowQ0FRWUlLb1pJemowREFRY0RRZ0FFOXdmOUhYYkcKUHJaZERqUW9uZFFUVkxQVS96RVRLZHFZZmtzT05icTllRGNsSzRaQjJhMFJqTUFxcEF6dDlZeVdweVFtUTB4SgorZk9PQS8yNVVIUU9HcU5DTUVBd0hRWURWUjBPQkJZRUZBdlZ2cFdxaFBKcnk4WFZkaHdzSXpYNmQ3QTdNQThHCkExVWRFd0VCL3dRRk1BTUJBZjh3RGdZRFZSMFBBUUgvQkFRREFnRUdNQW9HQ0NxR1NNNDlCQU1DQTBjQU1FUUMKSURScGhpeFVkbHJzMEhucGJXZlZVSFZaUURWU3pKaHRQWFQ2MldtWEdhOTlBaUFrT2F3UXRES2JaSmNnZGVFZwpacXUzVUVVLzFSRzYxM3BWYnpkcG1MWDJodz09Ci0tLS0tRU5EIENFUlRJRklDQVRFLS0tLS0K
             tls.crt: bm90IGEgY2VydGlmaWNhdGU= # not a certificate
-            tls.key: LS0tLS1CRUdJTiBFQyBQUklWQVRFIEtFWS0tLS0tCk1IY0NBUUVFSVAyTWMzRW1iTGtKY3JuaWFQRXFsUzdaK1drLytoNHlTR3BPR1BmSzlSVlNvQW9HQ0NxR1NNNDkKQXdFSG9VUURRZ0FFeWlPeUVaQzBvWVh6TW5mRTNneFQzMkN3SUlFZXlGc0w1VWdUbndTeDRSWEhqV3VMNWx6OAo5V2NzVjdKTkduYzZubkV6cEZGRktyL0FSeVZCeTNKUWtRPT0KLS0tLS1FTkQgRUMgUFJJVkFURSBLRVktLS0tLQo= # gitleaks:allow
+            tls.key: LS0tLS1CRUdJTiBFQyBQUklWQVRFIEtFWS0tLS0tCk1IY0NBUUVFSUNjZGtObXYxL0dkcXAxR3VSOHdGNXEwYXdjaFBsdkMwWTJ3TDBoeFJSN3BvQW9HQ0NxR1NNNDkKQXdFSG9VUURRZ0FFbzRvOTJ5aURsTGN2MUxNeUU0ME5vQlJLVmtnNnNnY0Y3ZmV4RFpseUpROGJIVXFYbURNQgo0Z0pGOVZONXBiM3IvQlBEdlZCakcwNUFzbzNBMFdvMnN3PT0KLS0tLS1FTkQgRUMgUFJJVkFURSBLRVktLS0tLQo= # gitleaks:allow
+    documentSelector:
+      path: kind
+      value: Secret
     asserts:
-      - failedTemplate:
-          errorMessage: Secret o2-system/o2-k8s-operator-webhook-cert holds no PEM data in tls.crt; delete the Secret and upgrade again to generate a new certificate
-  - it: refuses to reuse a Secret whose PEM certificate does not parse
-    template: templates/webhook.yaml
-    kubernetesProvider:
-      scheme:
-        "v1/Secret":
-          gvr:
-            version: v1
-            resource: secrets
-          namespaced: true
-      objects:
-        - apiVersion: v1
-          kind: Secret # test fixture gitleaks:allow
-          metadata:
-            name: o2-k8s-operator-webhook-cert
-            namespace: o2-system
-          data:
-            ca.crt: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCmJtOTBJR0VnWTJWeWRHbG1hV05oZEdVPQotLS0tLUVORCBDRVJUSUZJQ0FURS0tLS0tCg== # PEM armour around junk
-            tls.crt: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJsVENDQVR5Z0F3SUJBZ0lVS2Z2ZnBLdW5ReEZkdklYSE1SaTdDL0RaYzBNd0NnWUlLb1pJemowRUF3SXcKTURFdU1Dd0dBMVVFQXd3bGJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN1YnpJdGMzbHpkR1Z0TG5OMgpZekFnRncweU5qRXlNakV3TkRRNE1qVmFHQTh5TVRJMk1URXlOekEwTkRneU5Wb3dNREV1TUN3R0ExVUVBd3dsCmJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN1YnpJdGMzbHpkR1Z0TG5OMll6QlpNQk1HQnlxR1NNNDkKQWdFR0NDcUdTTTQ5QXdFSEEwSUFCTW9qc2hHUXRLR0Y4ekozeE40TVU5OWdzQ0NCSHNoYkMrVklFNThFc2VFVgp4NDFyaStaYy9QVm5MRmV5VFJwM09wNXhNNlJSUlNxL3dFY2xRY3R5VUpHak1qQXdNQjBHQTFVZERnUVdCQlIxCkVBbWxJejhuWURyOWU5cDJ5R2pXYUd1R2Z6QVBCZ05WSFJNQkFmOEVCVEFEQVFIL01Bb0dDQ3FHU000OUJBTUMKQTBjQU1FUUNJRzBVK1NOZkJUeGYvemU2SERMcnVhb1VCdThhb1B2MXQvUFRpOUNxMEFmc0FpQk9yUk10L3lnVgovY2pMaXhmTlg2SU03cXZEZjBJNGFleUwyTG5EMGs1Y2NBPT0KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
-            tls.key: LS0tLS1CRUdJTiBFQyBQUklWQVRFIEtFWS0tLS0tCk1IY0NBUUVFSVAyTWMzRW1iTGtKY3JuaWFQRXFsUzdaK1drLytoNHlTR3BPR1BmSzlSVlNvQW9HQ0NxR1NNNDkKQXdFSG9VUURRZ0FFeWlPeUVaQzBvWVh6TW5mRTNneFQzMkN3SUlFZXlGc0w1VWdUbndTeDRSWEhqV3VMNWx6OAo5V2NzVjdKTkduYzZubkV6cEZGRktyL0FSeVZCeTNKUWtRPT0KLS0tLS1FTkQgRUMgUFJJVkFURSBLRVktLS0tLQo= # gitleaks:allow
-    asserts:
-      - failedTemplate:
-          errorPattern: "error calling buildCustomCert: error parsing certificate"
+      - matchRegex:
+          path: data["tls.crt"]
+          pattern: ^LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0t
   - it: generates a new pair when the Secret in the cluster has no CA
     template: templates/webhook.yaml
     kubernetesProvider:
@@ -592,3 +755,57 @@ tests:
             prometheus.io/scrape: "true"
             prometheus.io/port: "9191"
             prometheus.io/path: /metrics
+  - it: gives a release name with a leading digit DNS-1035 Service names
+    release:
+      name: "123"
+    template: templates/services.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: o2-123-o2-k8s-operator-metrics
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: o2-123-o2-k8s-operator-webhook
+        documentIndex: 1
+  - it: gives a release name with a dot DNS-1035 Service names
+    release:
+      name: ops.eu
+    template: templates/services.yaml
+    asserts:
+      - matchRegex:
+          path: metadata.name
+          pattern: ^[a-z]([-a-z0-9]*[a-z0-9])?$
+      - equal:
+          path: metadata.name
+          value: ops-eu-o2-k8s-operator-webhook
+        documentIndex: 1
+  - it: gives a numeric fullnameOverride DNS-1035 Service names
+    set:
+      fullnameOverride: "9"
+    template: templates/services.yaml
+    asserts:
+      - matchRegex:
+          path: metadata.name
+          pattern: ^[a-z]([-a-z0-9]*[a-z0-9])?$
+  - it: points the webhooks and the certificate at the normalised webhook Service
+    release:
+      name: ops.eu
+    template: templates/webhook.yaml
+    set:
+      webhook.certManager.enabled: true
+    asserts:
+      - equal:
+          path: webhooks[*].clientConfig.service.name
+          value: ops-eu-o2-k8s-operator-webhook
+        documentSelector:
+          path: kind
+          value: ValidatingWebhookConfiguration
+      - equal:
+          path: spec.dnsNames
+          value:
+            - ops-eu-o2-k8s-operator-webhook.o2-system.svc
+            - ops-eu-o2-k8s-operator-webhook.o2-system.svc.cluster.local
+        documentSelector:
+          path: kind
+          value: Certificate

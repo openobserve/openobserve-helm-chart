@@ -36,8 +36,10 @@ rbac:
   # The operator reads each Config's credentials Secret (and CA Secret) by name in the Config's namespace.
   # Set false to grant it only in the namespaces listed in `secretNamespaces`.
   secretsClusterWide: true
-  # -- With secretsClusterWide false: namespaces that hold Configs. Each gets a Role and RoleBinding
-  # <fullname>-secrets granting get on Secrets. A Config elsewhere goes Ready=False with a forbidden error.
+  # -- With secretsClusterWide false: namespaces whose Secrets the operator reads. Each gets a Role and RoleBinding
+  # <fullname>-secrets granting get on Secrets. List every namespace holding a Config, and every namespace whose
+  # resources name a Secret there (Synthetic auth.secretRef, OncallTeam emailFrom, tokenSecretRef), including those
+  # using a Config shared through allowedNamespaces. A read elsewhere fails with a forbidden error.
   secretNamespaces: []
   # -- Bind create and update on Secrets (<fullname>-secrets-write; cluster-wide, or per secretNamespaces like the read
   # grant). Off by default (least privilege). Kinds that store a token in a Secret they create and own need it: FleetToken
@@ -177,11 +179,12 @@ webhook:
   # Serving certificate in the Secret <fullname>-webhook-cert.
   certManager:
     # -- Issue the certificate with cert-manager (must be installed) and let its CA injector fill caBundle.
-    # When false, Helm generates a CA and certificate once and reuses them on every upgrade.
+    # When false, Helm generates a CA and certificate and reuses them on upgrade while their checksum matches
+    # and more than 30 days remain; otherwise it generates a new pair.
     enabled: false
     # -- Issuer to use instead of the chart's self-signed Issuer, e.g. {kind: ClusterIssuer, name: my-ca}.
     issuerRef: {}
-  # -- Validity in days of the certificate Helm generates (certManager.enabled false).
+  # -- Validity in days of the certificate Helm generates (certManager.enabled false). At 30 or less every upgrade renews it.
   certValidityDays: 3650
 
 crds:
@@ -192,7 +195,7 @@ crds:
   keep: true
 
 metrics:
-  # -- Port of the metrics endpoint (/metrics) and of the metrics Service.
+  # -- Port of the metrics endpoint (/metrics) and of the metrics Service. Must differ from healthPort and webhook.port.
   port: 8080
   service:
     # -- Annotations on the metrics Service. prometheus.io/port is added as metrics.port unless set here.
@@ -237,10 +240,10 @@ securityContext:
   seccompProfile:
     type: RuntimeDefault
 
-# -- Annotations on the pods. The Prometheus scrape annotations are added unless set here.
+# -- Annotations on the pods. The Prometheus scrape annotations are added unless set here; checksum/config is refused.
 podAnnotations: {}
 
-# -- Extra labels on the pods.
+# -- Extra labels on the pods. The selector labels app.kubernetes.io/name, app.kubernetes.io/instance and control-plane are refused.
 podLabels: {}
 
 # -- priorityClassName of the pods. Empty sets none.

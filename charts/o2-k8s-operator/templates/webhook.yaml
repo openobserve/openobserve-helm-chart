@@ -4,30 +4,28 @@
 {{- $certName := include "o2-k8s-operator.webhookCertName" . -}}
 {{- $caBundle := "" -}}
 {{- if not .Values.webhook.certManager.enabled }}
-{{- $tlsCrt := "" -}}
-{{- $tlsKey := "" -}}
-{{- $existing := (lookup "v1" "Secret" .Release.Namespace $certName).data | default dict -}}
-{{- if and (index $existing "ca.crt") (index $existing "tls.crt") (index $existing "tls.key") }}
-{{- /* Reuse the Secret in the cluster so an upgrade does not rotate the certificate or its CA. */ -}}
-{{- range $key := list "ca.crt" "tls.crt" "tls.key" }}
-{{- if not (contains "-----BEGIN " (index $existing $key | b64dec)) }}
-{{- fail (printf "Secret %s/%s holds no PEM data in %s; delete the Secret and upgrade again to generate a new certificate" $.Release.Namespace $certName $key) }}
-{{- end }}
-{{- end }}
-{{- /* buildCustomCert fails the render on a certificate or key that does not parse. */ -}}
-{{- $_ := buildCustomCert (index $existing "tls.crt") (index $existing "tls.key") -}}
-{{- $_ = buildCustomCert (index $existing "ca.crt") (index $existing "tls.key") -}}
-{{- $caBundle = index $existing "ca.crt" -}}
-{{- $tlsCrt = index $existing "tls.crt" -}}
-{{- $tlsKey = index $existing "tls.key" -}}
-{{- else }}
+{{- $stored := lookup "v1" "Secret" .Release.Namespace $certName | default dict -}}
+{{- $existing := $stored.data | default dict -}}
+{{- $annotations := ($stored.metadata | default dict).annotations | default dict -}}
+{{- $host := printf "%s.%s.svc" $svc .Release.Namespace -}}
+{{- $tlsCrt := index $existing "tls.crt" | default "" -}}
+{{- $tlsKey := index $existing "tls.key" | default "" -}}
+{{- $caBundle = index $existing "ca.crt" | default "" -}}
+{{- $notAfter := index $annotations "openobserve.ai/webhook-cert-not-after" | default "" -}}
+{{- $checksum := sha256sum (printf "%s\n%s\n%s\n%s\n%s" $caBundle $tlsCrt $tlsKey $notAfter $host) -}}
+{{- /* Templates cannot parse X.509, so only a set this chart generated together, for this host, is reused. */ -}}
+{{- $intact := and $caBundle $tlsCrt $tlsKey (regexMatch "^[0-9]+$" $notAfter) (eq $checksum (index $annotations "openobserve.ai/webhook-cert-checksum" | default "")) -}}
+{{- /* Renew 30 days before expiry, so an upgrade never keeps a certificate about to lapse. */ -}}
+{{- if not (and $intact (gt (int64 $notAfter) (add (now | unixEpoch | int64) 2592000))) }}
 {{- $days := int .Values.webhook.certValidityDays -}}
 {{- $ca := genCA (printf "%s-webhook-ca" $fullname) $days -}}
-{{- $dns := list $svc (printf "%s.%s" $svc .Release.Namespace) (printf "%s.%s.svc" $svc .Release.Namespace) (printf "%s.%s.svc.cluster.local" $svc .Release.Namespace) -}}
-{{- $cert := genSignedCert (printf "%s.%s.svc" $svc .Release.Namespace) nil $dns $days $ca -}}
+{{- $dns := list $svc (printf "%s.%s" $svc .Release.Namespace) $host (printf "%s.cluster.local" $host) -}}
+{{- $cert := genSignedCert $host nil $dns $days $ca -}}
 {{- $caBundle = $ca.Cert | b64enc -}}
 {{- $tlsCrt = $cert.Cert | b64enc -}}
 {{- $tlsKey = $cert.Key | b64enc -}}
+{{- $notAfter = add (now | unixEpoch | int64) (mul $days 86400) | toString -}}
+{{- $checksum = sha256sum (printf "%s\n%s\n%s\n%s\n%s" $caBundle $tlsCrt $tlsKey $notAfter $host) -}}
 {{- end }}
 apiVersion: v1
 kind: Secret
@@ -37,6 +35,9 @@ metadata:
   namespace: {{ .Release.Namespace | quote }}
   labels:
     {{- include "o2-k8s-operator.labels" . | nindent 4 }}
+  annotations:
+    openobserve.ai/webhook-cert-not-after: {{ $notAfter | quote }}
+    openobserve.ai/webhook-cert-checksum: {{ $checksum | quote }}
 data:
   ca.crt: {{ $caBundle }}
   tls.crt: {{ $tlsCrt }}

@@ -1,5 +1,26 @@
 {{- $fullname := include "o2-k8s-operator.fullname" . -}}
 {{- $scrape := dict "prometheus.io/scrape" "true" "prometheus.io/port" (toString .Values.metrics.port) "prometheus.io/path" "/metrics" -}}
+{{- $selector := merge (fromYaml (include "o2-k8s-operator.selectorLabels" .)) (dict "control-plane" "controller-manager") -}}
+{{- /* Selector labels and the config checksum are the chart's: a user value would break the selector or stop rollouts. */ -}}
+{{- range $k, $_ := .Values.podLabels }}
+{{- if hasKey $selector $k }}
+{{- fail (printf "podLabels.%s is a selector label the chart sets; remove it" $k) }}
+{{- end }}
+{{- end }}
+{{- if hasKey (.Values.podAnnotations | default dict) "checksum/config" }}
+{{- fail "podAnnotations.checksum/config is set by the chart to roll the pods on a config change; remove it" }}
+{{- end }}
+{{- $ports := list (list "metrics.port" .Values.metrics.port) (list "healthPort" .Values.healthPort) }}
+{{- if .Values.webhook.enabled }}
+{{- $ports = append $ports (list "webhook.port" .Values.webhook.port) }}
+{{- end }}
+{{- range $i, $a := $ports }}
+{{- range $b := slice $ports (add1 $i) }}
+{{- if eq (int (index $a 1)) (int (index $b 1)) }}
+{{- fail (printf "%s and %s are both %v; the operator listens on each port separately" (index $a 0) (index $b 0) (index $a 1)) }}
+{{- end }}
+{{- end }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -22,11 +43,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "o2-k8s-operator.labels" . | nindent 8 }}
-        control-plane: controller-manager
-        {{- with .Values.podLabels }}
-        {{- toYaml . | nindent 8 }}
-        {{- end }}
+        {{- toYaml (merge (deepCopy (.Values.podLabels | default dict)) $selector (fromYaml (include "o2-k8s-operator.labels" .))) | nindent 8 }}
       annotations:
         # The operator reads its environment only at start, so a config change must roll the pods.
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}

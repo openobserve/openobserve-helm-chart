@@ -54,13 +54,21 @@ app.kubernetes.io/part-of: o2-k8s-operator
 {{- printf "%s-config" (include "o2-k8s-operator.fullname" .) }}
 {{- end }}
 
-{{/* Service names are DNS labels (63 characters), so the full name is shortened to keep the suffix. */}}
+{{/* Service names must be DNS-1035 labels (leading letter, no dots, 63 characters); the suffix is always kept. */}}
+{{- define "o2-k8s-operator.serviceNamePrefix" -}}
+{{- $name := regexReplaceAll "[^a-z0-9-]" (include "o2-k8s-operator.fullname" . | lower) "-" }}
+{{- if not (regexMatch "^[a-z]" $name) }}
+{{- $name = printf "o2-%s" $name }}
+{{- end }}
+{{- $name | trunc 55 | trimSuffix "-" }}
+{{- end }}
+
 {{- define "o2-k8s-operator.metricsServiceName" -}}
-{{- printf "%s-metrics" (include "o2-k8s-operator.fullname" . | trunc 55 | trimSuffix "-") }}
+{{- printf "%s-metrics" (include "o2-k8s-operator.serviceNamePrefix" .) }}
 {{- end }}
 
 {{- define "o2-k8s-operator.webhookServiceName" -}}
-{{- printf "%s-webhook" (include "o2-k8s-operator.fullname" . | trunc 55 | trimSuffix "-") }}
+{{- printf "%s-webhook" (include "o2-k8s-operator.serviceNamePrefix" .) }}
 {{- end }}
 
 {{- define "o2-k8s-operator.webhookCertName" -}}

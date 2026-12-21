@@ -9,8 +9,9 @@
 rbac:
   # Read Secrets only in the namespaces below, never cluster-wide.
   secretsClusterWide: false
-  # Every namespace that holds a Config (its credentials Secret and CA Secret live there). A Config in any
-  # other namespace goes Ready=False with a forbidden error until its namespace is added here.
+  # Every namespace whose Secrets the operator reads: each one holding a Config (credentials and CA Secrets), and
+  # each one whose resources name a Secret of their own namespace (Synthetic auth.secretRef, OncallTeam emailFrom,
+  # tokenSecretRef), including namespaces that use a Config shared through allowedNamespaces. Reads elsewhere are forbidden.
   secretNamespaces:
     - team-a
     - team-b

@@ -491,6 +491,33 @@ leader-election Role and RoleBinding. These names still change:
 Update anything that refers to these objects by name, such as monitoring or
 network policies.
 
+### o2-k8s-operator 0.1.1 — webhook certificate checked before reuse, stricter values
+
+- **The webhook certificate is generated again once.** With
+  `webhook.certManager.enabled=false` the chart now reuses the Secret
+  `<fullname>-webhook-cert` only when its annotations prove the chart generated
+  that CA, certificate and key together for the current webhook Service and more
+  than 30 days remain. A Secret written by chart 0.1.0 has no such annotations,
+  so the upgrade to 0.1.1 replaces it and every webhook's `caBundle`. Admission
+  requests can fail (`failurePolicy: Fail`) for about a minute, until the
+  kubelet refreshes the mounted Secret and the operator serves the new
+  certificate; upgrade outside a deploy window, or retry a refused `kubectl apply`.
+- **Values that rendered broken manifests are refused.** `null` for
+  `webhook.enabled`, `webhook.port`, `webhook.certValidityDays`,
+  `leaderElection.enabled`, `metrics.port`, `healthPort`,
+  `config.resyncIntervalSeconds` or `config.maxResponseBytes`; `podLabels` with
+  `app.kubernetes.io/name`, `app.kubernetes.io/instance` or `control-plane`;
+  `podAnnotations` with `checksum/config`; `metrics.port`, `healthPort` and
+  (with the webhook on) `webhook.port` that are not all different; and a
+  `config.allowedEndpoints` entry whose port is not a number from 1 to 65535.
+  Remove or correct the value and upgrade again.
+- **Service names are valid DNS labels.** A release or `fullnameOverride`
+  that starts with a digit or contains a dot now gets working Services (dots
+  become `-`, a leading `o2-` is added); with such a name 0.1.0 could not
+  install.
+- **`kubectl get functions -o wide`** no longer shows the `Dependencies`
+  column, which could not display a count.
+
 ## Application upgrades
 
 For OpenObserve application upgrades (the `appVersion` / image tag), always consult the

@@ -16,6 +16,7 @@ fail() {
 want="$(sed -n 's/^  name: \([a-z]*\)\.openobserve\.ai$/\1/p' "${chart}"/templates/crds/*.yaml | sort)"
 [[ "$(wc -l <<< "$want" | tr -d ' ')" == "$(find "${chart}/templates/crds" -name '*.yaml' | wc -l | tr -d ' ')" ]] ||
   fail "could not read every CRD name from templates/crds"
+[[ "$(sort -u <<< "$want")" == "$want" ]] || fail "two templates in templates/crds define the same CRD"
 
 # UPGRADING.md: the adoption loop names every chart CRD and nothing else.
 loop="$(awk '/^# let Helm adopt/{f=1} f{print} f&&/; do$/{exit}' "$upgrading" | sed -n '/^for kind in/,$p')"
@@ -34,6 +35,16 @@ deleted="$(grep -o '[a-z]*\.openobserve\.ai' <<< "$deletes" | sed 's/\.openobser
   fail "README.md uninstall does not end with helm uninstall"
 grep -q '^kubectl get .*app.kubernetes.io/part-of=o2-k8s-operator' <<< "$block" ||
   fail "README.md uninstall does not check that only Configs remain"
+
+# Secret-namespace guidance covers namespaces whose resources read their own Secrets, such as users of a shared Config.
+production="${chart}/values-production.yaml"
+for term in allowedNamespaces Synthetic OncallTeam tokenSecretRef; do
+  grep -q "$term" "$production" || fail "values-production.yaml secretNamespaces guidance omits ${term}"
+done
+grep -q '^| `rbac.secretNamespaces` | the namespaces that hold `Config`s and those whose resources name a Secret of their own' "$readme" ||
+  fail "README.md hardening table lists only the namespaces that hold Configs"
+grep -q 'including namespaces that use a `Config` shared through `allowedNamespaces`' "$readme" ||
+  fail "README.md RBAC section omits namespaces that use a shared Config"
 
 if ((failures)); then
   exit 1

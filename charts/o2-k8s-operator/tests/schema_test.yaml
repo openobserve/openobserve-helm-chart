@@ -87,3 +87,99 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "at '/webhook/certManager/issuerRef'"
+  - it: refuses a null webhook.certValidityDays instead of generating an expired certificate
+    set:
+      webhook.certValidityDays: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "missing propert(y|ies) .*'certValidityDays'"
+  - it: refuses a null webhook.enabled instead of passing an empty --enable-webhooks
+    set:
+      webhook.enabled: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "missing propert(y|ies) .*'enabled'"
+  - it: refuses a null webhook.port instead of passing an empty --webhook-port
+    set:
+      webhook.port: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "missing propert(y|ies) .*'port'"
+  - it: refuses a null leaderElection.enabled instead of passing an empty --leader-elect
+    set:
+      leaderElection.enabled: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "missing propert(y|ies) .*'enabled'"
+  - it: refuses a null healthPort instead of passing an empty probe address
+    set:
+      healthPort: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "missing propert(y|ies) .*'healthPort'"
+  - it: refuses a null metrics.port instead of passing an empty metrics address
+    set:
+      metrics.port: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "missing propert(y|ies) .*'port'"
+  - it: refuses a null config.resyncIntervalSeconds instead of turning drift correction off
+    set:
+      config.resyncIntervalSeconds: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "missing propert(y|ies) .*'resyncIntervalSeconds'"
+  - it: refuses a null config.maxResponseBytes instead of writing 0
+    set:
+      config.maxResponseBytes: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "missing propert(y|ies) .*'maxResponseBytes'"
+  - it: refuses a null webhook block
+    set:
+      webhook: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "missing propert(y|ies) .*'webhook'"
+  - it: rejects an allowedEndpoints entry with a non-numeric port
+    set:
+      config.allowedEndpoints: ["https://example.com:abc"]
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/allowedEndpoints/0'"
+  - it: rejects an allowedEndpoints entry with an empty port
+    set:
+      config.allowedEndpoints: ["https://example.com:"]
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/allowedEndpoints/0'"
+  - it: rejects an allowedEndpoints entry with port 0
+    set:
+      config.allowedEndpoints: ["https://example.com:0"]
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/allowedEndpoints/0'"
+  - it: rejects an allowedEndpoints entry with a port above 65535
+    set:
+      config.allowedEndpoints: ["https://example.com:65536"]
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/allowedEndpoints/0'"
+  - it: rejects an allowedEndpoints entry with text after an IPv6 address
+    set:
+      config.allowedEndpoints: ["https://[fd00::1]x"]
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/allowedEndpoints/0'"
+  - it: accepts allowedEndpoints at the highest port
+    set:
+      config.allowedEndpoints: ["https://example.com:65535/o2"]
+    asserts:
+      - notFailedTemplate: {}
+  - it: keeps an explicit resyncIntervalSeconds of 0, which turns drift correction off
+    set:
+      config.resyncIntervalSeconds: 0
+    asserts:
+      - equal:
+          path: data.RESYNC_INTERVAL_SECONDS
+          value: "0"
