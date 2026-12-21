@@ -59,3 +59,31 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "at '/config/orgCacheTTL'"
+  - it: rejects an allowedEndpoints entry without a host
+    set:
+      config.allowedEndpoints: [https:///missing-host]
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/allowedEndpoints/0': 'https:///missing-host' does not match pattern"
+  - it: rejects an allowedEndpoints entry whose authority has no host name
+    set:
+      config.allowedEndpoints: ["https://:443"]
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/allowedEndpoints/0'"
+  - it: accepts allowedEndpoints with a port, a path or an IPv6 address
+    set:
+      config.allowedEndpoints:
+        - http://openobserve.openobserve.svc:5080
+        - https://o2.example.com/base
+        - https://[fd00::1]:5080
+    asserts:
+      - notFailedTemplate: {}
+  - it: rejects a cert-manager issuerRef without a name
+    set:
+      webhook.certManager.enabled: true
+      webhook.certManager.issuerRef:
+        kind: ClusterIssuer
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/webhook/certManager/issuerRef'"

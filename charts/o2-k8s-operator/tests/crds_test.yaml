@@ -1,31 +1,12 @@
 suite: CRDs
 templates:
-  - templates/crds/o2alerts.yaml
-  - templates/crds/o2alerttemplates.yaml
-  - templates/crds/o2configs.yaml
-  - templates/crds/o2dashboards.yaml
-  - templates/crds/o2destinations.yaml
-  - templates/crds/o2folders.yaml
-  - templates/crds/o2functions.yaml
-  - templates/crds/o2pipelines.yaml
-  - templates/crds/o2prometheusrulebindings.yaml
-  - templates/crds/o2savedviews.yaml
-  - templates/crds/o2streams.yaml
-  - templates/crds/o2compositealerts.yaml
-  - templates/crds/o2slos.yaml
-  - templates/crds/o2synthetics.yaml
-  - templates/crds/o2anomalyalerts.yaml
-  - templates/crds/o2downtimes.yaml
-  - templates/crds/o2regexpatterns.yaml
-  - templates/crds/o2streampatternassociations.yaml
-  - templates/crds/o2oncallteams.yaml
-  - templates/crds/o2oncallownershiprules.yaml
-  - templates/crds/o2incidentintegrations.yaml
+  # every generated CRD, so a new or changed one is covered by the switches below
+  - templates/crds/*.yaml
 release:
   name: o2-k8s-operator
   namespace: o2-system
 tests:
-  - it: renders the twenty-one openobserve.ai CRDs, kept on uninstall
+  - it: renders every openobserve.ai CRD, kept on uninstall
     asserts:
       - hasDocuments:
           count: 1
@@ -64,6 +45,18 @@ tests:
     asserts:
       - notExists:
           path: metadata.annotations
+  - it: refuses a null crds.keep instead of dropping the keep annotation
+    set:
+      crds.keep: null
+    asserts:
+      - failedTemplate:
+          errorPattern: keep
+  - it: refuses a null crds.install
+    set:
+      crds.install: null
+    asserts:
+      - failedTemplate:
+          errorPattern: install
   - it: renders the Folder CRD with immutable type and org
     template: templates/crds/o2folders.yaml
     asserts:

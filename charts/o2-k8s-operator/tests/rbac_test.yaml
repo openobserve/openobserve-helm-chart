@@ -190,3 +190,34 @@ tests:
           name: o2-k8s-operator-secrets-write
           namespace: team-a
           any: true
+  - it: puts the Secret Roles of a namespace YAML reads as null in that namespace, not the release namespace
+    set:
+      rbac.secretsWrite: true
+      rbac.secretsClusterWide: false
+      rbac.secretNamespaces: ["null", "true"]
+    documentSelector:
+      path: metadata.name
+      value: o2-k8s-operator-secrets
+      matchMany: true
+    asserts:
+      - matchRegex:
+          path: metadata.namespace
+          pattern: ^(null|true)$
+  - it: grants Secret writes in a namespace YAML reads as null, not the release namespace
+    set:
+      rbac.secretsWrite: true
+      rbac.secretsClusterWide: false
+      rbac.secretNamespaces: ["null"]
+    asserts:
+      - containsDocument:
+          kind: Role
+          apiVersion: rbac.authorization.k8s.io/v1
+          name: o2-k8s-operator-secrets-write
+          namespace: "null"
+          any: true
+      - containsDocument:
+          kind: RoleBinding
+          apiVersion: rbac.authorization.k8s.io/v1
+          name: o2-k8s-operator-secrets-write
+          namespace: "null"
+          any: true

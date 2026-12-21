@@ -1,11 +1,17 @@
 # o2-k8s-operator Helm chart
 
 Installs the [OpenObserve Kubernetes operator](https://github.com/openobserve/o2-k8s-operator):
-the twenty-one `openobserve.ai` CRDs, the operator Deployment, its RBAC, and the
+the thirty-two `openobserve.ai` CRDs, the operator Deployment, its RBAC, and the
 validating admission webhook. The operator turns `Config`, `Alert`,
 `AlertTemplate`, `Destination`, `Function`, `Pipeline`, `Dashboard`,
 `PrometheusRuleBinding`, `Folder`, `Stream`, `SavedView`, `CompositeAlert`,
-`SLO` and `Synthetic` resources into objects in OpenObserve.
+`SLO`, `Synthetic`, `AnomalyAlert`, `Downtime`, `RegexPattern`,
+`StreamPatternAssociation`, `OncallTeam`, `OncallOwnershipRule` and
+`IncidentIntegration` resources into objects in OpenObserve. The org-wide kinds
+(`OrgSettings`, `AlertCalibrationConfig`, `FleetSettings`, `OncallRoutingConfig`,
+`FleetConfig`, `Fleet`, `FleetToken`) and identity kinds (`IngestionToken`,
+`OpenObserveServiceAccount`, `OpenObserveRole`, `OpenObserveGroup`) are off
+until `config.orgKinds` or `config.identityKinds` enables them.
 
 | | |
 |---|---|
@@ -69,15 +75,42 @@ chart.
 ## Uninstall
 
 Delete the custom resources first while the operator still runs, so it removes
-their objects from OpenObserve, then uninstall:
+their objects from OpenObserve. Delete what refers to other resources before
+what it refers to, and `Config`s last: without its `Config` a resource can no
+longer reach OpenObserve and keeps its finalizer. Each `kubectl delete` waits
+until the operator has finished; a delete that OpenObserve refuses (for example
+an `Alert` an `SLO` still measures) is retried, so `SLO`s and `Alert`s go
+together.
 
 ```bash
-kubectl delete dashboards.openobserve.ai,pipelines.openobserve.ai,alerts.openobserve.ai,prometheusrulebindings.openobserve.ai --all -A
-kubectl delete functions.openobserve.ai,destinations.openobserve.ai --all -A
+kubectl delete downtimes.openobserve.ai,compositealerts.openobserve.ai,prometheusrulebindings.openobserve.ai,dashboards.openobserve.ai,pipelines.openobserve.ai,savedviews.openobserve.ai,synthetics.openobserve.ai,anomalyalerts.openobserve.ai,streampatternassociations.openobserve.ai,oncallownershiprules.openobserve.ai,oncallroutingconfigs.openobserve.ai,incidentintegrations.openobserve.ai,fleettokens.openobserve.ai,openobservegroups.openobserve.ai --all -A
+kubectl delete slos.openobserve.ai,alerts.openobserve.ai,regexpatterns.openobserve.ai,oncallteams.openobserve.ai,fleets.openobserve.ai,openobserveroles.openobserve.ai,openobserveserviceaccounts.openobserve.ai,ingestiontokens.openobserve.ai --all -A
+kubectl delete destinations.openobserve.ai,functions.openobserve.ai,folders.openobserve.ai,streams.openobserve.ai,fleetconfigs.openobserve.ai,orgsettings.openobserve.ai,alertcalibrationconfigs.openobserve.ai,fleetsettings.openobserve.ai --all -A
 kubectl delete alerttemplates.openobserve.ai --all -A
+
+# must print nothing but Configs before you go on
+kubectl get "$(kubectl get crd -l app.kubernetes.io/part-of=o2-k8s-operator -o jsonpath='{.items[*].metadata.name}' | tr ' ' ',')" -A
+
 kubectl delete configs.openobserve.ai --all -A
 helm uninstall o2-k8s-operator --namespace o2operator
 ```
+
+What a delete leaves in OpenObserve:
+
+- A `Stream` keeps the stream and its data unless its `spec.deletionPolicy` is
+  `Delete`. Set that first to drop the data.
+- A `Folder` (once empty), `SavedView`, `CompositeAlert`, `SLO` or `Synthetic`
+  taken over with `spec.adopt: true` is deleted with its resource, although the
+  operator did not create it. To keep such an object, remove the resource's
+  finalizers instead (the operator's
+  [Troubleshooting](https://github.com/openobserve/o2-k8s-operator/blob/main/docs/guides/troubleshooting.md)
+  guide shows how); the object then stays in OpenObserve.
+- The org-wide kinds follow
+  [What delete does](https://github.com/openobserve/o2-k8s-operator/blob/main/docs/guides/org-kinds.md#what-delete-does):
+  `OrgSettings` changes nothing, `AlertCalibrationConfig` and `FleetSettings`
+  write the defaults only with `resetOnDelete: true`, a `FleetToken` is revoked,
+  and OpenObserve refuses to delete a `Fleet` that still has collectors, so its
+  delete waits until they are gone.
 
 The CRDs stay (`crds.keep`). Delete them yourself once nothing uses them:
 `kubectl delete crd -l app.kubernetes.io/part-of=o2-k8s-operator`.
@@ -86,8 +119,12 @@ The CRDs stay (`crds.keep`). Delete them yourself once nothing uses them:
 
 | `webhook.certManager.enabled` | Certificate |
 |---|---|
-| `false` (default) | Helm generates a CA and a serving certificate (`genCA`, `genSignedCert`, valid `webhook.certValidityDays`) into the Secret `<fullname>-webhook-cert`, and sets every webhook's `caBundle` to that CA. On upgrade the chart reads the Secret back with `lookup` and reuses it, so neither the certificate nor `caBundle` changes. Delete the Secret and upgrade to rotate. `helm template` and `--dry-run=client` cannot read the cluster and always show a new pair. |
-| `true` | cert-manager (installed separately) issues the certificate from the chart's self-signed `Issuer`, or from `webhook.certManager.issuerRef`, and fills `caBundle` through the `cert-manager.io/inject-ca-from` annotation. |
+| `false` (default) | Helm generates a CA and a serving certificate (`genCA`, `genSignedCert`, valid `webhook.certValidityDays`) into the Secret `<fullname>-webhook-cert`, and sets every webhook's `caBundle` to that CA. On upgrade the chart reads the Secret back with `lookup` and reuses it, so neither the certificate nor `caBundle` changes; if the Secret holds a certificate or key that does not parse, the upgrade fails and asks you to delete it. Delete the Secret and upgrade to rotate. `helm template` and `--dry-run=client` cannot read the cluster and always show a new pair. |
+| `true` | cert-manager (installed separately) issues the certificate from the chart's self-signed `Issuer`, or from `webhook.certManager.issuerRef`, into the Secret `<fullname>-webhook-cert-manager`, and fills `caBundle` through the `cert-manager.io/inject-ca-from` annotation. |
+
+The two Secrets have different names, so `webhook.certManager.enabled` can be
+switched in either direction with `helm upgrade`. The Secret left behind by
+cert-manager is not deleted; remove it once the new pods run.
 
 `webhook.enabled=false` passes `--enable-webhooks=false` and renders no webhook
 configuration, Service or certificate. Resources are then checked only by the
@@ -108,13 +145,22 @@ by name (`get` only):
   [Security](https://github.com/openobserve/o2-k8s-operator/blob/main/docs/guides/security.md#hardened-secret-access)). A `Config`
   without access goes `Ready=False` with a `forbidden` error.
 
-Writing Secrets is off by default (least privilege). Only IncidentIntegration
-needs it, to store its token in a Secret it creates and owns. The chart always
-defines the ClusterRole `<fullname>-secrets-write` (`create` and `update` on
-Secrets) but binds it only with `rbac.secretsWrite=true`: cluster-wide with
-`rbac.secretsClusterWide=true`, otherwise a Role and RoleBinding per namespace in
-`rbac.secretNamespaces`. Without it an IncidentIntegration with `tokenSecretRef`
-reports `SecretWriteForbidden` and creates nothing in OpenObserve.
+Writing Secrets is off by default (least privilege). The kinds that store a
+token in a Secret they create and own need it:
+
+| Kind | Needs Secret writes |
+|---|---|
+| `FleetToken` | always (`tokenSecretRef` is required; the Secret is the only copy of the token) |
+| `IngestionToken`, `OpenObserveServiceAccount` | when `tokenSecretRef` is set |
+| `IncidentIntegration` | when `tokenSecretRef` is set |
+
+The chart always defines the ClusterRole `<fullname>-secrets-write` (`create`
+and `update` on Secrets) but binds it only with `rbac.secretsWrite=true`:
+cluster-wide with `rbac.secretsClusterWide=true`, otherwise a Role and
+RoleBinding per namespace in `rbac.secretNamespaces`, so list every namespace
+that holds such a resource there. Without it those resources report
+`SecretWriteForbidden` and create nothing in OpenObserve. The install notes warn
+when `config.orgKinds` enables `FleetToken` without `rbac.secretsWrite`.
 
 ## Production hardening
 
@@ -127,7 +173,7 @@ a one-line hardening hint. For production, narrow every grant:
 |---|---|---|
 | `rbac.secretsClusterWide` | `false` | No cluster-wide Secret read |
 | `rbac.secretNamespaces` | the namespaces that hold `Config`s, e.g. `[team-a, team-b]` | Role and RoleBinding `<fullname>-secrets` (`get` on Secrets) in each, and nowhere else |
-| `rbac.secretsWrite` | `false` | No Secret writes; turn on only for IncidentIntegrations with `tokenSecretRef`, then scoped to the same namespaces |
+| `rbac.secretsWrite` | `false` | No Secret writes; turn on only for the token kinds above (`FleetToken`, or `IngestionToken`, `OpenObserveServiceAccount` and `IncidentIntegration` with `tokenSecretRef`), then scoped to the same namespaces |
 | `config.allowedEndpoints` | your OpenObserve URLs | Credentials go only to these endpoints |
 | `config.allowAnyEndpoint` | `false` | Never accept an endpoint outside the allowlist |
 | `config.allowInsecureEndpoints` | `false` | TLS with verification only; use a `Config`'s `caBundleSecretRef` for a private CA |
@@ -168,9 +214,9 @@ that no Secret access is bound cluster-wide.
 | Key | Default | Description |
 |-----|---------|-------------|
 | `nameOverride` | `""` | Replaces the chart name in resource names and the `app.kubernetes.io/name` label |
-| `fullnameOverride` | `""` | Replaces the resource name prefix; `openobserve-operator` keeps the manifest install's names |
+| `fullnameOverride` | `""` | Replaces the resource name prefix; `openobserve-operator` keeps most of the manifest install's names (UPGRADING.md lists the rest) |
 | `replicaCount` | `2` | Operator replicas; leader election keeps one active |
-| `image.repository` | `ghcr.io/openobserve/o2-k8s-operator` | Also published as `public.ecr.aws/zinclabs/o2operator` |
+| `image.repository` | `ghcr.io/openobserve/o2-k8s-operator` | Releases may also be mirrored to `public.ecr.aws/zinclabs/o2operator`; check the tag exists there before switching |
 | `image.tag` | `""` | Empty uses the chart's `appVersion` |
 | `image.digest` | `""` | `sha256:...`; used instead of the tag when set |
 | `image.pullPolicy` | `IfNotPresent` | `Always`, `IfNotPresent` or `Never` |
@@ -180,9 +226,9 @@ that no Secret access is bound cluster-wide.
 | `serviceAccount.annotations` | `{}` | |
 | `rbac.secretsClusterWide` | `true` | Bind `get` on Secrets cluster-wide |
 | `rbac.secretNamespaces` | `[]` | With `secretsClusterWide=false`: namespaces that get a Secret Role and RoleBinding |
-| `rbac.secretsWrite` | `false` | Bind `create` and `update` on Secrets (`<fullname>-secrets-write`, scoped like the read grant); off by default, needed only for IncidentIntegration token Secrets |
+| `rbac.secretsWrite` | `false` | Bind `create` and `update` on Secrets (`<fullname>-secrets-write`, scoped like the read grant); off by default, needed for the token Secrets of `FleetToken`, `IngestionToken`, `OpenObserveServiceAccount` and `IncidentIntegration` |
 | `leaderElection.enabled` | `true` | `--leader-elect`; keep on with more than one replica |
-| `config.allowedEndpoints` | `[]` | `O2_ALLOWED_ENDPOINTS`: URL prefixes a `Config` endpoint must match. Required |
+| `config.allowedEndpoints` | `[]` | `O2_ALLOWED_ENDPOINTS`: URL prefixes a `Config` endpoint must match, each `http(s)://host[:port][/path]`. Required |
 | `config.allowAnyEndpoint` | `false` | `O2_ALLOW_ANY_ENDPOINT`: accept any endpoint |
 | `config.allowInsecureEndpoints` | `false` | `O2_ALLOW_INSECURE_ENDPOINTS`: allow `http://` and `tlsVerify: false` |
 | `config.identityKinds` | `[]` | `O2_ENABLE_IDENTITY_KINDS`: opt-in org-wide kinds, `[all]` or names of `IngestionToken`, `OpenObserveServiceAccount`, `OpenObserveRole`, `OpenObserveGroup`; Configs also need the annotation `openobserve.ai/org-wide-kinds: identity` |
@@ -206,18 +252,18 @@ that no Secret access is bound cluster-wide.
 | `config.clusterName` | `""` | `CLUSTER_NAME`; empty uses the `kube-system` namespace UID |
 | `config.skipStreamValidation` | `false` | `SKIP_STREAM_VALIDATION=true` |
 | `config.skipApiValidation` | `false` | `SKIP_API_VALIDATION=true` |
-| `config.extraEnv` | `{}` | Extra variables in the ConfigMap |
+| `config.extraEnv` | `{}` | Extra variables in the ConfigMap; a variable the chart sets from a `config.*` value is refused |
 | `webhook.enabled` | `true` | Register the admission webhook |
 | `webhook.port` | `9443` | Webhook server port in the pod |
 | `webhook.failurePolicy` | `Fail` | `Fail` or `Ignore` |
 | `webhook.timeoutSeconds` | `10` | 1 to 30 |
 | `webhook.certManager.enabled` | `false` | Use cert-manager for the serving certificate |
-| `webhook.certManager.issuerRef` | `{}` | Existing issuer, e.g. `{kind: ClusterIssuer, name: my-ca}` |
+| `webhook.certManager.issuerRef` | `{}` | Existing issuer, e.g. `{kind: ClusterIssuer, name: my-ca}`; `name` is required once any field is set |
 | `webhook.certValidityDays` | `3650` | Validity of the certificate Helm generates |
-| `crds.install` | `true` | Install and upgrade the CRDs |
-| `crds.keep` | `true` | Annotate the CRDs `helm.sh/resource-policy: keep` |
+| `crds.install` | `true` | Install and upgrade the CRDs; must be set (`null` is refused) |
+| `crds.keep` | `true` | Annotate the CRDs `helm.sh/resource-policy: keep`; must be set (`null` is refused) |
 | `metrics.port` | `8080` | Metrics port (`/metrics`) and metrics Service port |
-| `metrics.service.annotations` | Prometheus scrape annotations | |
+| `metrics.service.annotations` | Prometheus scrape annotations | `prometheus.io/port` is added as `metrics.port` unless set here |
 | `healthPort` | `8081` | Probe port (`/healthz`, `/readyz`) |
 | `extraArgs` | `[]` | Extra container arguments, e.g. `[--zap-encoder=json]` |
 | `pdb.enabled` | `true` | PodDisruptionBudget, rendered only with more than one replica |
@@ -257,7 +303,9 @@ charts/o2-k8s-operator/scripts/sync-crds.sh ../o2-k8s-operator # an operator che
 
 For each new operator release:
 
-1. Set `appVersion` in `Chart.yaml` to the operator tag (for example `"v2.1.0"`).
+1. Set `appVersion` in `Chart.yaml` to the operator tag (for example `"v2.1.0"`),
+   only once that release's image is public: `docker manifest inspect
+   ghcr.io/openobserve/o2-k8s-operator:v2.1.0` must succeed without logging in.
 2. Run `scripts/sync-crds.sh <tag>` and review the CRD diff.
 3. Mirror any change to the operator's `manifests/02-rbac.yaml`,
    `manifests/04-webhook.yaml`, `manifests/02-configmap.yaml` (new settings) or
@@ -278,6 +326,8 @@ For each new operator release:
 helm lint --strict charts/o2-k8s-operator
 helm lint --strict charts/o2-k8s-operator -f charts/o2-k8s-operator/values-production.yaml
 helm unittest charts/o2-k8s-operator       # helm-unittest v1.0.3, as in CI
+charts/o2-k8s-operator/scripts/sync-crds_test.sh
+charts/o2-k8s-operator/scripts/docs_test.sh
 ```
 
 The operator repository's `INSTALL_METHOD=helm make e2e` installs this chart

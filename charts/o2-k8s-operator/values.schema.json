@@ -116,7 +116,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "pattern": "^https?://[^,\\s]+$"
+            "pattern": "^https?://[A-Za-z0-9_\\[][A-Za-z0-9_.:\\]-]*(/[^,\\s]*)?$"
           }
         },
         "allowAnyEndpoint": {
@@ -361,6 +361,17 @@
             },
             "issuerRef": {
               "type": "object",
+              "description": "Empty uses the chart's self-signed Issuer; otherwise name is required.",
+              "anyOf": [
+                {
+                  "maxProperties": 0
+                },
+                {
+                  "required": [
+                    "name"
+                  ]
+                }
+              ],
               "properties": {
                 "name": {
                   "type": "string",
@@ -391,6 +402,11 @@
     },
     "crds": {
       "type": "object",
+      "description": "Both keys are required: a null override would otherwise drop the keep annotation and delete every CRD on uninstall.",
+      "required": [
+        "install",
+        "keep"
+      ],
       "properties": {
         "install": {
           "type": "boolean"

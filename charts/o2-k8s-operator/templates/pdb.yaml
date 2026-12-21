@@ -2,8 +2,8 @@
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
-  name: {{ include "o2-k8s-operator.fullname" . }}
-  namespace: {{ .Release.Namespace }}
+  name: {{ include "o2-k8s-operator.fullname" . | quote }}
+  namespace: {{ .Release.Namespace | quote }}
   labels:
     {{- include "o2-k8s-operator.labels" . | nindent 4 }}
 spec:

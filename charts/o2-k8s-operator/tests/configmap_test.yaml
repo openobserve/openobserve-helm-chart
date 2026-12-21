@@ -89,3 +89,95 @@ tests:
             O2_ORG_CACHE_TTL: 10m
             FOO: bar
             RETRIES: "3"
+  - it: gives every controller its own concurrency setting
+    set:
+      config.concurrency.alert: 2
+      config.concurrency.template: 3
+      config.concurrency.destination: 4
+      config.concurrency.pipeline: 5
+      config.concurrency.function: 6
+      config.concurrency.config: 7
+      config.concurrency.dashboard: 8
+      config.concurrency.promrule: 9
+      config.concurrency.folder: 10
+      config.concurrency.stream: 11
+      config.concurrency.savedView: 12
+      config.concurrency.compositeAlert: 13
+      config.concurrency.slo: 14
+      config.concurrency.synthetic: 15
+      config.concurrency.anomalyAlert: 16
+      config.concurrency.downtime: 17
+      config.concurrency.regexPattern: 18
+      config.concurrency.streamPatternAssociation: 19
+      config.concurrency.oncallTeam: 20
+      config.concurrency.oncallOwnershipRule: 21
+      config.concurrency.incidentIntegration: 22
+    asserts:
+      - isSubset:
+          path: data
+          content:
+            ALERT_CONTROLLER_CONCURRENCY: "2"
+            TEMPLATE_CONTROLLER_CONCURRENCY: "3"
+            DESTINATION_CONTROLLER_CONCURRENCY: "4"
+            PIPELINE_CONTROLLER_CONCURRENCY: "5"
+            FUNCTION_CONTROLLER_CONCURRENCY: "6"
+            CONFIG_CONTROLLER_CONCURRENCY: "7"
+            DASHBOARD_CONTROLLER_CONCURRENCY: "8"
+            PROMRULE_CONTROLLER_CONCURRENCY: "9"
+            FOLDER_CONTROLLER_CONCURRENCY: "10"
+            STREAM_CONTROLLER_CONCURRENCY: "11"
+            SAVEDVIEW_CONTROLLER_CONCURRENCY: "12"
+            COMPOSITEALERT_CONTROLLER_CONCURRENCY: "13"
+            SLO_CONTROLLER_CONCURRENCY: "14"
+            SYNTHETIC_CONTROLLER_CONCURRENCY: "15"
+            ANOMALYALERT_CONTROLLER_CONCURRENCY: "16"
+            DOWNTIME_CONTROLLER_CONCURRENCY: "17"
+            REGEXPATTERN_CONTROLLER_CONCURRENCY: "18"
+            STREAMPATTERNASSOCIATION_CONTROLLER_CONCURRENCY: "19"
+            ONCALLTEAM_CONTROLLER_CONCURRENCY: "20"
+            ONCALLOWNERSHIPRULE_CONTROLLER_CONCURRENCY: "21"
+            INCIDENTINTEGRATION_CONTROLLER_CONCURRENCY: "22"
+  - it: maps allowAnyEndpoint alone to O2_ALLOW_ANY_ENDPOINT
+    set:
+      config.allowAnyEndpoint: true
+      config.allowInsecureEndpoints: false
+    asserts:
+      - isSubset:
+          path: data
+          content:
+            O2_ALLOW_ANY_ENDPOINT: "true"
+            O2_ALLOW_INSECURE_ENDPOINTS: "false"
+  - it: maps allowInsecureEndpoints alone to O2_ALLOW_INSECURE_ENDPOINTS
+    set:
+      config.allowAnyEndpoint: false
+      config.allowInsecureEndpoints: true
+    asserts:
+      - isSubset:
+          path: data
+          content:
+            O2_ALLOW_ANY_ENDPOINT: "false"
+            O2_ALLOW_INSECURE_ENDPOINTS: "true"
+  - it: refuses an extraEnv variable that overrides the endpoint policy
+    values:
+      - ../values-production.yaml
+    set:
+      config.extraEnv:
+        O2_ALLOW_ANY_ENDPOINT: true
+    asserts:
+      - failedTemplate:
+          errorMessage: config.extraEnv.O2_ALLOW_ANY_ENDPOINT is set by the chart; use the matching config.* value instead
+  - it: refuses an extraEnv variable the chart sets only when its value is set
+    set:
+      config.extraEnv:
+        CLUSTER_NAME: prod-eu
+    asserts:
+      - failedTemplate:
+          errorMessage: config.extraEnv.CLUSTER_NAME is set by the chart; use the matching config.* value instead
+  - it: writes each extraEnv variable once, as a string key
+    set:
+      config.extraEnv:
+        "true": "yes"
+    asserts:
+      - equal:
+          path: data["true"]
+          value: "yes"

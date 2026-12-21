@@ -22,15 +22,15 @@
 {{- end }}
 
 {{- define "o2-k8s-operator.selectorLabels" -}}
-app.kubernetes.io/name: {{ include "o2-k8s-operator.name" . }}
-app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/name: {{ include "o2-k8s-operator.name" . | quote }}
+app.kubernetes.io/instance: {{ .Release.Name | quote }}
 {{- end }}
 
 {{- define "o2-k8s-operator.labels" -}}
-helm.sh/chart: {{ include "o2-k8s-operator.chart" . }}
+helm.sh/chart: {{ include "o2-k8s-operator.chart" . | quote }}
 {{ include "o2-k8s-operator.selectorLabels" . }}
 app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
-app.kubernetes.io/managed-by: {{ .Release.Service }}
+app.kubernetes.io/managed-by: {{ .Release.Service | quote }}
 app.kubernetes.io/part-of: o2-k8s-operator
 {{- end }}
 
@@ -54,12 +54,26 @@ app.kubernetes.io/part-of: o2-k8s-operator
 {{- printf "%s-config" (include "o2-k8s-operator.fullname" .) }}
 {{- end }}
 
+{{/* Service names are DNS labels (63 characters), so the full name is shortened to keep the suffix. */}}
+{{- define "o2-k8s-operator.metricsServiceName" -}}
+{{- printf "%s-metrics" (include "o2-k8s-operator.fullname" . | trunc 55 | trimSuffix "-") }}
+{{- end }}
+
 {{- define "o2-k8s-operator.webhookServiceName" -}}
-{{- printf "%s-webhook" (include "o2-k8s-operator.fullname" .) | trunc 63 | trimSuffix "-" }}
+{{- printf "%s-webhook" (include "o2-k8s-operator.fullname" . | trunc 55 | trimSuffix "-") }}
 {{- end }}
 
 {{- define "o2-k8s-operator.webhookCertName" -}}
 {{- printf "%s-webhook-cert" (include "o2-k8s-operator.fullname" .) }}
+{{- end }}
+
+{{/* cert-manager writes its own Secret, so Helm never has to adopt it when certManager.enabled changes. */}}
+{{- define "o2-k8s-operator.webhookSecretName" -}}
+{{- if .Values.webhook.certManager.enabled }}
+{{- printf "%s-webhook-cert-manager" (include "o2-k8s-operator.fullname" .) }}
+{{- else }}
+{{- include "o2-k8s-operator.webhookCertName" . }}
+{{- end }}
 {{- end }}
 
 {{/* True when Configs will be refused because no endpoint is allowed. */}}

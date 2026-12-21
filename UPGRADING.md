@@ -443,8 +443,18 @@ kubectl -n o2operator delete serviceaccount openobserve-operator
 kubectl -n o2operator delete role,rolebinding openobserve-operator-leader-election
 kubectl delete clusterrole,clusterrolebinding openobserve-operator openobserve-operator-secrets
 
-# let Helm adopt the existing CRDs (or install with --set crds.install=false)
-for crd in $(kubectl get crd -o name | grep '\.openobserve\.ai$'); do
+# let Helm adopt the chart's CRDs (or install with --set crds.install=false); never take one another release owns
+for kind in alertcalibrationconfigs alerts alerttemplates anomalyalerts compositealerts configs dashboards \
+  destinations downtimes fleetconfigs fleets fleetsettings fleettokens folders functions incidentintegrations \
+  ingestiontokens oncallownershiprules oncallroutingconfigs oncallteams openobservegroups openobserveroles \
+  openobserveserviceaccounts orgsettings pipelines prometheusrulebindings regexpatterns savedviews slos \
+  streampatternassociations streams synthetics; do
+  crd="crd/${kind}.openobserve.ai"
+  owner=$(kubectl get "$crd" -o jsonpath='{.metadata.annotations.meta\.helm\.sh/release-namespace}/{.metadata.annotations.meta\.helm\.sh/release-name}' 2>/dev/null) || continue
+  if [ "$owner" != / ] && [ "$owner" != o2operator/o2-k8s-operator ]; then
+    echo "not adopting $crd: Helm release $owner owns it" >&2
+    continue
+  fi
   kubectl label "$crd" app.kubernetes.io/managed-by=Helm --overwrite
   kubectl annotate "$crd" meta.helm.sh/release-name=o2-k8s-operator \
     meta.helm.sh/release-namespace=o2operator --overwrite
@@ -458,10 +468,28 @@ Map the old ConfigMap keys to values: `O2_ALLOWED_ENDPOINTS` →
 `config.allowedEndpoints` (a list), `O2_ALLOW_INSECURE_ENDPOINTS` →
 `config.allowInsecureEndpoints`, `O2_PROMRULE_CROSS_NAMESPACE_BINDINGS` →
 `config.promruleCrossNamespaceBindings`; the full table is in the
-[chart README](charts/o2-k8s-operator/README.md#values). `--set
-fullnameOverride=openobserve-operator` keeps the old object names. Existing custom
-resources and the objects they created in OpenObserve are untouched; nothing
-reconciles between deleting the old Deployment and the new one starting.
+[chart README](charts/o2-k8s-operator/README.md#values). The loop adopts only
+the chart's 32 CRDs; a CRD that another Helm release owns is reported and left
+alone, and `helm install` then stops with an ownership error until you decide
+which release keeps it. Existing custom resources and the objects they created
+in OpenObserve are untouched; nothing reconciles between deleting the old
+Deployment and the new one starting.
+
+`--set fullnameOverride=openobserve-operator` keeps the names of the Deployment,
+ServiceAccount, ConfigMap `openobserve-operator-config`, metrics Service
+`openobserve-operator-metrics`, the ClusterRoles and ClusterRoleBindings and the
+leader-election Role and RoleBinding. These names still change:
+
+| Object | Manifest install | Chart with `fullnameOverride=openobserve-operator` |
+|---|---|---|
+| Webhook Service | `openobserve-webhook-service` | `openobserve-operator-webhook` |
+| ValidatingWebhookConfiguration | `openobserve-validating-webhook` | `openobserve-operator-validating-webhook` |
+| Webhook certificate Secret | `openobserve-webhook-server-cert` | `openobserve-operator-webhook-cert`, or `openobserve-operator-webhook-cert-manager` with `webhook.certManager.enabled=true` |
+| cert-manager Certificate and Issuer | `openobserve-webhook-serving-cert`, `openobserve-selfsigned-issuer` | `openobserve-operator-webhook-cert`, `openobserve-operator-selfsigned-issuer` |
+| PodDisruptionBudget | `openobserve-operator-pdb` | `openobserve-operator` |
+
+Update anything that refers to these objects by name, such as monitoring or
+network policies.
 
 ## Application upgrades
 

@@ -41,6 +41,12 @@ Hardening: the operator can read Secrets in every namespace (rbac.secretsCluster
 WARNING: rbac.secretsClusterWide is false and rbac.secretNamespaces is empty, so the operator
 cannot read any credentials Secret. List the namespaces that hold Configs in rbac.secretNamespaces.
 {{- end }}
+{{- $orgKinds := .Values.config.orgKinds }}
+{{- if and (or (has "all" $orgKinds) (has "FleetToken" $orgKinds)) (not .Values.config.orgKindsObserveOnly) (not .Values.rbac.secretsWrite) }}
+
+WARNING: FleetToken is enabled but rbac.secretsWrite is false. A FleetToken stores its token only in a
+Secret the operator creates, so every FleetToken reports SecretWriteForbidden until you set rbac.secretsWrite=true.
+{{- end }}
 
 Next, create a credentials Secret and a Config next to your resources:
 

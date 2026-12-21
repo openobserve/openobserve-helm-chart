@@ -4,14 +4,14 @@
 # -- Overrides the chart name used in resource names and the app.kubernetes.io/name label.
 nameOverride: ""
 # -- Overrides the full resource name prefix (default: <release>-<chart>, or <release> when it already contains the chart name).
-# Set to "openobserve-operator" to keep the resource names of the plain-manifest install.
+# "openobserve-operator" keeps most plain-manifest names; UPGRADING.md lists the ones that still change.
 fullnameOverride: ""
 
 # -- Operator replicas. Leader election keeps exactly one active; the others take over if it stops.
 replicaCount: 2
 
 image:
-  # -- Operator image repository. Also published as public.ecr.aws/zinclabs/o2operator.
+  # -- Operator image repository. Releases may also be mirrored to public.ecr.aws/zinclabs/o2operator; check the tag there first.
   repository: ghcr.io/openobserve/o2-k8s-operator
   # -- Image tag. Empty uses the chart's appVersion, the release this chart was built for.
   tag: ""
@@ -40,8 +40,9 @@ rbac:
   # <fullname>-secrets granting get on Secrets. A Config elsewhere goes Ready=False with a forbidden error.
   secretNamespaces: []
   # -- Bind create and update on Secrets (<fullname>-secrets-write; cluster-wide, or per secretNamespaces like the read
-  # grant). Off by default (least privilege): only IncidentIntegration needs it, to store its token in a Secret it
-  # creates and owns; without it such an IncidentIntegration reports SecretWriteForbidden and creates nothing.
+  # grant). Off by default (least privilege). Kinds that store a token in a Secret they create and own need it: FleetToken
+  # always, IngestionToken, OpenObserveServiceAccount and IncidentIntegration when they set tokenSecretRef. Without it
+  # they report SecretWriteForbidden and create nothing.
   secretsWrite: false
 
 leaderElection:
@@ -194,10 +195,9 @@ metrics:
   # -- Port of the metrics endpoint (/metrics) and of the metrics Service.
   port: 8080
   service:
-    # -- Annotations on the metrics Service.
+    # -- Annotations on the metrics Service. prometheus.io/port is added as metrics.port unless set here.
     annotations:
       prometheus.io/scrape: "true"
-      prometheus.io/port: "8080"
       prometheus.io/path: /metrics
 
 # -- Port of the health probes (/healthz, /readyz).

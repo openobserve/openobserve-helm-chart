@@ -118,6 +118,29 @@ tests:
             mountPath: /tmp/k8s-webhook-server/serving-certs
             name: cert
             readOnly: true
+  - it: selects its pods by a release name YAML reads as a boolean, as a string
+    template: templates/deployment.yaml
+    release:
+      name: "true"
+    asserts:
+      - equal:
+          path: spec.selector.matchLabels["app.kubernetes.io/instance"]
+          value: "true"
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: true-o2-k8s-operator
+  - it: mounts the cert-manager Secret with webhook.certManager.enabled
+    template: templates/deployment.yaml
+    set:
+      webhook.certManager.enabled: true
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: cert
+            secret:
+              defaultMode: 420
+              secretName: o2-k8s-operator-webhook-cert-manager
   - it: passes --enable-webhooks=false and mounts no certificate with webhook.enabled false
     template: templates/deployment.yaml
     set:
@@ -139,7 +162,7 @@ tests:
     asserts:
       - equal:
           path: spec.template.metadata.annotations["checksum/config"]
-          value: 112ea3b8e72bcb94ea17ab64b4e886d343e798b9bd899983667001e4cea68157 # sha256 of the default ConfigMap; update when templates/configmap.yaml changes
+          value: a180d4d76fb5aa325a5f0c2831055653d5c8d31ef1ee9eeb4688764fcee5cefb # sha256 of the default ConfigMap; update when templates/configmap.yaml changes
   - it: changes the checksum when the config changes, so the pods roll
     template: templates/deployment.yaml
     set:
@@ -150,7 +173,7 @@ tests:
           pattern: ^[a-f0-9]{64}$
       - notEqual:
           path: spec.template.metadata.annotations["checksum/config"]
-          value: 112ea3b8e72bcb94ea17ab64b4e886d343e798b9bd899983667001e4cea68157
+          value: a180d4d76fb5aa325a5f0c2831055653d5c8d31ef1ee9eeb4688764fcee5cefb
   - it: merges podAnnotations over the Prometheus scrape annotations
     template: templates/deployment.yaml
     set:

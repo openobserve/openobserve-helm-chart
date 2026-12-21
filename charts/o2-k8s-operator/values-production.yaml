@@ -14,8 +14,8 @@ rbac:
   secretNamespaces:
     - team-a
     - team-b
-  # No Secret writes. Turn on only if IncidentIntegrations use tokenSecretRef; the grant is then a Role
-  # and RoleBinding in each namespace above.
+  # No Secret writes. Turn on for FleetToken (always) or for IngestionToken, OpenObserveServiceAccount and
+  # IncidentIntegration with tokenSecretRef; the grant is then a Role and RoleBinding in each namespace above.
   secretsWrite: false
 
 config:

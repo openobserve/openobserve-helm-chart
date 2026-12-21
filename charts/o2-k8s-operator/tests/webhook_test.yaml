@@ -366,26 +366,68 @@ tests:
           metadata:
             name: o2-k8s-operator-webhook-cert
             namespace: o2-system
-          data:
-            ca.crt: c3RvcmVkLWNh # stored-ca
-            tls.crt: c3RvcmVkLWNydA== # stored-crt
-            tls.key: c3RvcmVkLWtleQ== # stored-key, not a key gitleaks:allow
+          data: &storedCert
+            # a self-signed test certificate and its throwaway EC key
+            ca.crt: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJsVENDQVR5Z0F3SUJBZ0lVS2Z2ZnBLdW5ReEZkdklYSE1SaTdDL0RaYzBNd0NnWUlLb1pJemowRUF3SXcKTURFdU1Dd0dBMVVFQXd3bGJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN1YnpJdGMzbHpkR1Z0TG5OMgpZekFnRncweU5qRXlNakV3TkRRNE1qVmFHQTh5TVRJMk1URXlOekEwTkRneU5Wb3dNREV1TUN3R0ExVUVBd3dsCmJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN1YnpJdGMzbHpkR1Z0TG5OMll6QlpNQk1HQnlxR1NNNDkKQWdFR0NDcUdTTTQ5QXdFSEEwSUFCTW9qc2hHUXRLR0Y4ekozeE40TVU5OWdzQ0NCSHNoYkMrVklFNThFc2VFVgp4NDFyaStaYy9QVm5MRmV5VFJwM09wNXhNNlJSUlNxL3dFY2xRY3R5VUpHak1qQXdNQjBHQTFVZERnUVdCQlIxCkVBbWxJejhuWURyOWU5cDJ5R2pXYUd1R2Z6QVBCZ05WSFJNQkFmOEVCVEFEQVFIL01Bb0dDQ3FHU000OUJBTUMKQTBjQU1FUUNJRzBVK1NOZkJUeGYvemU2SERMcnVhb1VCdThhb1B2MXQvUFRpOUNxMEFmc0FpQk9yUk10L3lnVgovY2pMaXhmTlg2SU03cXZEZjBJNGFleUwyTG5EMGs1Y2NBPT0KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
+            tls.crt: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJsVENDQVR5Z0F3SUJBZ0lVS2Z2ZnBLdW5ReEZkdklYSE1SaTdDL0RaYzBNd0NnWUlLb1pJemowRUF3SXcKTURFdU1Dd0dBMVVFQXd3bGJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN1YnpJdGMzbHpkR1Z0TG5OMgpZekFnRncweU5qRXlNakV3TkRRNE1qVmFHQTh5TVRJMk1URXlOekEwTkRneU5Wb3dNREV1TUN3R0ExVUVBd3dsCmJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN1YnpJdGMzbHpkR1Z0TG5OMll6QlpNQk1HQnlxR1NNNDkKQWdFR0NDcUdTTTQ5QXdFSEEwSUFCTW9qc2hHUXRLR0Y4ekozeE40TVU5OWdzQ0NCSHNoYkMrVklFNThFc2VFVgp4NDFyaStaYy9QVm5MRmV5VFJwM09wNXhNNlJSUlNxL3dFY2xRY3R5VUpHak1qQXdNQjBHQTFVZERnUVdCQlIxCkVBbWxJejhuWURyOWU5cDJ5R2pXYUd1R2Z6QVBCZ05WSFJNQkFmOEVCVEFEQVFIL01Bb0dDQ3FHU000OUJBTUMKQTBjQU1FUUNJRzBVK1NOZkJUeGYvemU2SERMcnVhb1VCdThhb1B2MXQvUFRpOUNxMEFmc0FpQk9yUk10L3lnVgovY2pMaXhmTlg2SU03cXZEZjBJNGFleUwyTG5EMGs1Y2NBPT0KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
+            tls.key: LS0tLS1CRUdJTiBFQyBQUklWQVRFIEtFWS0tLS0tCk1IY0NBUUVFSVAyTWMzRW1iTGtKY3JuaWFQRXFsUzdaK1drLytoNHlTR3BPR1BmSzlSVlNvQW9HQ0NxR1NNNDkKQXdFSG9VUURRZ0FFeWlPeUVaQzBvWVh6TW5mRTNneFQzMkN3SUlFZXlGc0w1VWdUbndTeDRSWEhqV3VMNWx6OAo5V2NzVjdKTkduYzZubkV6cEZGRktyL0FSeVZCeTNKUWtRPT0KLS0tLS1FTkQgRUMgUFJJVkFURSBLRVktLS0tLQo= # gitleaks:allow
     asserts:
       - equal:
           path: data
-          value:
-            ca.crt: c3RvcmVkLWNh
-            tls.crt: c3RvcmVkLWNydA==
-            tls.key: c3RvcmVkLWtleQ== # gitleaks:allow
+          value: *storedCert
         documentSelector:
           path: kind
           value: Secret
       - equal:
           path: webhooks[*].clientConfig.caBundle
-          value: c3RvcmVkLWNh
+          value: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJsVENDQVR5Z0F3SUJBZ0lVS2Z2ZnBLdW5ReEZkdklYSE1SaTdDL0RaYzBNd0NnWUlLb1pJemowRUF3SXcKTURFdU1Dd0dBMVVFQXd3bGJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN1YnpJdGMzbHpkR1Z0TG5OMgpZekFnRncweU5qRXlNakV3TkRRNE1qVmFHQTh5TVRJMk1URXlOekEwTkRneU5Wb3dNREV1TUN3R0ExVUVBd3dsCmJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN1YnpJdGMzbHpkR1Z0TG5OMll6QlpNQk1HQnlxR1NNNDkKQWdFR0NDcUdTTTQ5QXdFSEEwSUFCTW9qc2hHUXRLR0Y4ekozeE40TVU5OWdzQ0NCSHNoYkMrVklFNThFc2VFVgp4NDFyaStaYy9QVm5MRmV5VFJwM09wNXhNNlJSUlNxL3dFY2xRY3R5VUpHak1qQXdNQjBHQTFVZERnUVdCQlIxCkVBbWxJejhuWURyOWU5cDJ5R2pXYUd1R2Z6QVBCZ05WSFJNQkFmOEVCVEFEQVFIL01Bb0dDQ3FHU000OUJBTUMKQTBjQU1FUUNJRzBVK1NOZkJUeGYvemU2SERMcnVhb1VCdThhb1B2MXQvUFRpOUNxMEFmc0FpQk9yUk10L3lnVgovY2pMaXhmTlg2SU03cXZEZjBJNGFleUwyTG5EMGs1Y2NBPT0KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
         documentSelector:
           path: kind
           value: ValidatingWebhookConfiguration
+  - it: refuses to reuse a Secret whose certificate is not PEM, naming the fix
+    template: templates/webhook.yaml
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret # test fixture gitleaks:allow
+          metadata:
+            name: o2-k8s-operator-webhook-cert
+            namespace: o2-system
+          data:
+            ca.crt: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJsVENDQVR5Z0F3SUJBZ0lVS2Z2ZnBLdW5ReEZkdklYSE1SaTdDL0RaYzBNd0NnWUlLb1pJemowRUF3SXcKTURFdU1Dd0dBMVVFQXd3bGJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN1YnpJdGMzbHpkR1Z0TG5OMgpZekFnRncweU5qRXlNakV3TkRRNE1qVmFHQTh5TVRJMk1URXlOekEwTkRneU5Wb3dNREV1TUN3R0ExVUVBd3dsCmJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN1YnpJdGMzbHpkR1Z0TG5OMll6QlpNQk1HQnlxR1NNNDkKQWdFR0NDcUdTTTQ5QXdFSEEwSUFCTW9qc2hHUXRLR0Y4ekozeE40TVU5OWdzQ0NCSHNoYkMrVklFNThFc2VFVgp4NDFyaStaYy9QVm5MRmV5VFJwM09wNXhNNlJSUlNxL3dFY2xRY3R5VUpHak1qQXdNQjBHQTFVZERnUVdCQlIxCkVBbWxJejhuWURyOWU5cDJ5R2pXYUd1R2Z6QVBCZ05WSFJNQkFmOEVCVEFEQVFIL01Bb0dDQ3FHU000OUJBTUMKQTBjQU1FUUNJRzBVK1NOZkJUeGYvemU2SERMcnVhb1VCdThhb1B2MXQvUFRpOUNxMEFmc0FpQk9yUk10L3lnVgovY2pMaXhmTlg2SU03cXZEZjBJNGFleUwyTG5EMGs1Y2NBPT0KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
+            tls.crt: bm90IGEgY2VydGlmaWNhdGU= # not a certificate
+            tls.key: LS0tLS1CRUdJTiBFQyBQUklWQVRFIEtFWS0tLS0tCk1IY0NBUUVFSVAyTWMzRW1iTGtKY3JuaWFQRXFsUzdaK1drLytoNHlTR3BPR1BmSzlSVlNvQW9HQ0NxR1NNNDkKQXdFSG9VUURRZ0FFeWlPeUVaQzBvWVh6TW5mRTNneFQzMkN3SUlFZXlGc0w1VWdUbndTeDRSWEhqV3VMNWx6OAo5V2NzVjdKTkduYzZubkV6cEZGRktyL0FSeVZCeTNKUWtRPT0KLS0tLS1FTkQgRUMgUFJJVkFURSBLRVktLS0tLQo= # gitleaks:allow
+    asserts:
+      - failedTemplate:
+          errorMessage: Secret o2-system/o2-k8s-operator-webhook-cert holds no PEM data in tls.crt; delete the Secret and upgrade again to generate a new certificate
+  - it: refuses to reuse a Secret whose PEM certificate does not parse
+    template: templates/webhook.yaml
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret # test fixture gitleaks:allow
+          metadata:
+            name: o2-k8s-operator-webhook-cert
+            namespace: o2-system
+          data:
+            ca.crt: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCmJtOTBJR0VnWTJWeWRHbG1hV05oZEdVPQotLS0tLUVORCBDRVJUSUZJQ0FURS0tLS0tCg== # PEM armour around junk
+            tls.crt: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJsVENDQVR5Z0F3SUJBZ0lVS2Z2ZnBLdW5ReEZkdklYSE1SaTdDL0RaYzBNd0NnWUlLb1pJemowRUF3SXcKTURFdU1Dd0dBMVVFQXd3bGJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN1YnpJdGMzbHpkR1Z0TG5OMgpZekFnRncweU5qRXlNakV3TkRRNE1qVmFHQTh5TVRJMk1URXlOekEwTkRneU5Wb3dNREV1TUN3R0ExVUVBd3dsCmJ6SXRhemh6TFc5d1pYSmhkRzl5TFhkbFltaHZiMnN1YnpJdGMzbHpkR1Z0TG5OMll6QlpNQk1HQnlxR1NNNDkKQWdFR0NDcUdTTTQ5QXdFSEEwSUFCTW9qc2hHUXRLR0Y4ekozeE40TVU5OWdzQ0NCSHNoYkMrVklFNThFc2VFVgp4NDFyaStaYy9QVm5MRmV5VFJwM09wNXhNNlJSUlNxL3dFY2xRY3R5VUpHak1qQXdNQjBHQTFVZERnUVdCQlIxCkVBbWxJejhuWURyOWU5cDJ5R2pXYUd1R2Z6QVBCZ05WSFJNQkFmOEVCVEFEQVFIL01Bb0dDQ3FHU000OUJBTUMKQTBjQU1FUUNJRzBVK1NOZkJUeGYvemU2SERMcnVhb1VCdThhb1B2MXQvUFRpOUNxMEFmc0FpQk9yUk10L3lnVgovY2pMaXhmTlg2SU03cXZEZjBJNGFleUwyTG5EMGs1Y2NBPT0KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
+            tls.key: LS0tLS1CRUdJTiBFQyBQUklWQVRFIEtFWS0tLS0tCk1IY0NBUUVFSVAyTWMzRW1iTGtKY3JuaWFQRXFsUzdaK1drLytoNHlTR3BPR1BmSzlSVlNvQW9HQ0NxR1NNNDkKQXdFSG9VUURRZ0FFeWlPeUVaQzBvWVh6TW5mRTNneFQzMkN3SUlFZXlGc0w1VWdUbndTeDRSWEhqV3VMNWx6OAo5V2NzVjdKTkduYzZubkV6cEZGRktyL0FSeVZCeTNKUWtRPT0KLS0tLS1FTkQgRUMgUFJJVkFURSBLRVktLS0tLQo= # gitleaks:allow
+    asserts:
+      - failedTemplate:
+          errorPattern: "error calling buildCustomCert: error parsing certificate"
   - it: generates a new pair when the Secret in the cluster has no CA
     template: templates/webhook.yaml
     kubernetesProvider:
@@ -430,7 +472,7 @@ tests:
       - equal:
           path: spec
           value:
-            secretName: o2-k8s-operator-webhook-cert
+            secretName: o2-k8s-operator-webhook-cert-manager
             dnsNames:
               - o2-k8s-operator-webhook.o2-system.svc
               - o2-k8s-operator-webhook.o2-system.svc.cluster.local
@@ -500,3 +542,53 @@ tests:
               port: 443
               protocol: TCP
               targetPort: webhook-server
+  - it: writes the cert-manager certificate to its own Secret, so switching providers never makes Helm adopt it
+    set:
+      webhook.certManager.enabled: true
+    template: templates/webhook.yaml
+    documentSelector:
+      path: kind
+      value: Certificate
+    asserts:
+      - notEqual:
+          path: spec.secretName
+          value: o2-k8s-operator-webhook-cert
+  - it: keeps a long release's metrics and webhook Service names within 63 characters
+    release:
+      name: observability-deployment-staging-us-east-01
+    template: templates/services.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: observability-deployment-staging-us-east-01-o2-k8s-oper-metrics
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: observability-deployment-staging-us-east-01-o2-k8s-oper-webhook
+        documentIndex: 1
+  - it: scrapes the selected metrics port through the metrics Service
+    template: templates/services.yaml
+    documentIndex: 0
+    set:
+      metrics.port: 9090
+    asserts:
+      - equal:
+          path: metadata.annotations["prometheus.io/port"]
+          value: "9090"
+      - equal:
+          path: spec.ports[0].port
+          value: 9090
+  - it: keeps an explicit prometheus.io/port on the metrics Service
+    template: templates/services.yaml
+    documentIndex: 0
+    set:
+      metrics.port: 9090
+      metrics.service.annotations:
+        prometheus.io/port: "9191"
+    asserts:
+      - equal:
+          path: metadata.annotations
+          value:
+            prometheus.io/scrape: "true"
+            prometheus.io/port: "9191"
+            prometheus.io/path: /metrics

@@ -4,7 +4,7 @@
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: {{ $fullname }}
+  name: {{ $fullname | quote }}
   labels:
     {{- include "o2-k8s-operator.labels" . | nindent 4 }}
 rules:
@@ -204,17 +204,17 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
-  name: {{ $fullname }}
+  name: {{ $fullname | quote }}
   labels:
     {{- include "o2-k8s-operator.labels" . | nindent 4 }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: {{ $fullname }}
+  name: {{ $fullname | quote }}
 subjects:
 - kind: ServiceAccount
-  name: {{ $sa }}
-  namespace: {{ .Release.Namespace }}
+  name: {{ $sa | quote }}
+  namespace: {{ .Release.Namespace | quote }}
 {{- if .Values.rbac.secretsClusterWide }}
 ---
 # pkg/configref reads a Config's credentials and CA Secret by name (never cached)
@@ -244,8 +244,8 @@ roleRef:
   name: {{ $fullname }}-secrets
 subjects:
 - kind: ServiceAccount
-  name: {{ $sa }}
-  namespace: {{ .Release.Namespace }}
+  name: {{ $sa | quote }}
+  namespace: {{ .Release.Namespace | quote }}
 {{- else }}
 {{- range .Values.rbac.secretNamespaces }}
 ---
@@ -253,7 +253,7 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: {{ $fullname }}-secrets
-  namespace: {{ . }}
+  namespace: {{ . | quote }}
   labels:
     {{- include "o2-k8s-operator.labels" $ | nindent 4 }}
 rules:
@@ -268,7 +268,7 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: {{ $fullname }}-secrets
-  namespace: {{ . }}
+  namespace: {{ . | quote }}
   labels:
     {{- include "o2-k8s-operator.labels" $ | nindent 4 }}
 roleRef:
@@ -277,12 +277,12 @@ roleRef:
   name: {{ $fullname }}-secrets
 subjects:
 - kind: ServiceAccount
-  name: {{ $sa }}
-  namespace: {{ $.Release.Namespace }}
+  name: {{ $sa | quote }}
+  namespace: {{ $.Release.Namespace | quote }}
 {{- end }}
 {{- end }}
 ---
-# Unbound unless rbac.secretsWrite: IncidentIntegration writes its token to a Secret it creates and owns, never another
+# Unbound unless rbac.secretsWrite: token kinds write their token to a Secret they create and own, never another
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -312,8 +312,8 @@ roleRef:
   name: {{ $fullname }}-secrets-write
 subjects:
 - kind: ServiceAccount
-  name: {{ $sa }}
-  namespace: {{ .Release.Namespace }}
+  name: {{ $sa | quote }}
+  namespace: {{ .Release.Namespace | quote }}
 {{- else }}
 {{- range .Values.rbac.secretNamespaces }}
 ---
@@ -321,7 +321,7 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: {{ $fullname }}-secrets-write
-  namespace: {{ . }}
+  namespace: {{ . | quote }}
   labels:
     {{- include "o2-k8s-operator.labels" $ | nindent 4 }}
 rules:
@@ -337,7 +337,7 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: {{ $fullname }}-secrets-write
-  namespace: {{ . }}
+  namespace: {{ . | quote }}
   labels:
     {{- include "o2-k8s-operator.labels" $ | nindent 4 }}
 roleRef:
@@ -346,8 +346,8 @@ roleRef:
   name: {{ $fullname }}-secrets-write
 subjects:
 - kind: ServiceAccount
-  name: {{ $sa }}
-  namespace: {{ $.Release.Namespace }}
+  name: {{ $sa | quote }}
+  namespace: {{ $.Release.Namespace | quote }}
 {{- end }}
 {{- end }}
 {{- end }}
@@ -357,7 +357,7 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: {{ $fullname }}-leader-election
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ .Release.Namespace | quote }}
   labels:
     {{- include "o2-k8s-operator.labels" . | nindent 4 }}
 rules:
@@ -374,7 +374,7 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: {{ $fullname }}-leader-election
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ .Release.Namespace | quote }}
   labels:
     {{- include "o2-k8s-operator.labels" . | nindent 4 }}
 roleRef:
@@ -383,5 +383,5 @@ roleRef:
   name: {{ $fullname }}-leader-election
 subjects:
 - kind: ServiceAccount
-  name: {{ $sa }}
-  namespace: {{ .Release.Namespace }}
+  name: {{ $sa | quote }}
+  namespace: {{ .Release.Namespace | quote }}

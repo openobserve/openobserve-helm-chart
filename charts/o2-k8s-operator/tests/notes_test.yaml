@@ -36,3 +36,68 @@ tests:
           pattern: (Hardening|WARNING)
       - matchRegexRaw:
           pattern: "Configs may use: https://openobserve.example.com"
+  - it: warns that every Config is refused while no endpoint is allowed
+    set:
+      config.allowedEndpoints: []
+    asserts:
+      - matchRegexRaw:
+          pattern: "WARNING: no OpenObserve endpoint is allowed \\(config.allowedEndpoints is empty\\)"
+      - notMatchRegexRaw:
+          pattern: (allowAnyEndpoint is true|Configs may use)
+  - it: warns about allowAnyEndpoint instead of the empty allowlist
+    set:
+      config.allowedEndpoints: []
+      config.allowAnyEndpoint: true
+    asserts:
+      - matchRegexRaw:
+          pattern: "WARNING: config.allowAnyEndpoint is true"
+      - notMatchRegexRaw:
+          pattern: (no OpenObserve endpoint is allowed|Configs may use|allowInsecureEndpoints)
+  - it: warns about insecure endpoints alone
+    set:
+      config.allowInsecureEndpoints: true
+    asserts:
+      - matchRegexRaw:
+          pattern: "WARNING: config.allowInsecureEndpoints is true"
+      - matchRegexRaw:
+          pattern: "Configs may use: https://openobserve.example.com"
+      - notMatchRegexRaw:
+          pattern: (no OpenObserve endpoint is allowed|allowAnyEndpoint is true)
+  - it: lists the allowed endpoints without an endpoint warning
+    asserts:
+      - matchRegexRaw:
+          pattern: "Configs may use: https://openobserve.example.com"
+      - notMatchRegexRaw:
+          pattern: (no OpenObserve endpoint is allowed|allowAnyEndpoint is true|allowInsecureEndpoints is true)
+  - it: warns that FleetToken needs Secret writes
+    set:
+      config.orgKinds: [FleetToken]
+    asserts:
+      - matchRegexRaw:
+          pattern: "WARNING: FleetToken is enabled but rbac.secretsWrite is false"
+  - it: warns about FleetToken with orgKinds all
+    set:
+      config.orgKinds: [all]
+    asserts:
+      - matchRegexRaw:
+          pattern: "WARNING: FleetToken is enabled but rbac.secretsWrite is false"
+  - it: does not warn about FleetToken while it is not enabled
+    set:
+      config.orgKinds: [Fleet, FleetConfig]
+    asserts:
+      - notMatchRegexRaw:
+          pattern: FleetToken is enabled
+  - it: does not warn about FleetToken once rbac.secretsWrite is true
+    set:
+      config.orgKinds: [FleetToken]
+      rbac.secretsWrite: true
+    asserts:
+      - notMatchRegexRaw:
+          pattern: FleetToken is enabled
+  - it: does not warn about FleetToken in observe-only mode
+    set:
+      config.orgKinds: [FleetToken]
+      config.orgKindsObserveOnly: true
+    asserts:
+      - notMatchRegexRaw:
+          pattern: FleetToken is enabled
