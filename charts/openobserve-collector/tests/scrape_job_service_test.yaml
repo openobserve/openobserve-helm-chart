@@ -12,7 +12,6 @@ tests:
             - attributes
             - k8sattributes
             - transform/drop_scrape_job_service
-            - batch
   - it: matches only prometheus-receiver resources from the kube-state-metrics and kubelet jobs
     asserts:
       - equal:
