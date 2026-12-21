@@ -221,3 +221,67 @@ tests:
           name: o2-k8s-operator-secrets-write
           namespace: "null"
           any: true
+  - it: binds the namespaced secrets-write Role, which grants create and update, to the operator's ServiceAccount
+    set:
+      rbac.secretsWrite: true
+      rbac.secretsClusterWide: false
+      rbac.secretNamespaces: [team-a]
+    asserts:
+      - equal:
+          path: rules
+          value:
+            - apiGroups: [""]
+              resources: [secrets]
+              verbs: [create, update]
+        documentSelector:
+          path: "$[?(@.kind == 'Role' && @.metadata.name == 'o2-k8s-operator-secrets-write')].metadata.namespace"
+          value: team-a
+      - equal:
+          path: roleRef
+          value:
+            apiGroup: rbac.authorization.k8s.io
+            kind: Role
+            name: o2-k8s-operator-secrets-write
+        documentSelector:
+          path: "$[?(@.kind == 'RoleBinding' && @.metadata.name == 'o2-k8s-operator-secrets-write')].metadata.namespace"
+          value: team-a
+      - equal:
+          path: subjects
+          value:
+            - kind: ServiceAccount
+              name: o2-k8s-operator
+              namespace: o2-system
+        documentSelector:
+          path: "$[?(@.kind == 'RoleBinding' && @.metadata.name == 'o2-k8s-operator-secrets-write')].metadata.namespace"
+          value: team-a
+  - it: binds the secrets-write ClusterRole, which grants create and update, cluster-wide to the operator's ServiceAccount
+    set:
+      rbac.secretsWrite: true
+    asserts:
+      - equal:
+          path: rules
+          value:
+            - apiGroups: [""]
+              resources: [secrets]
+              verbs: [create, update]
+        documentSelector:
+          path: "$[?(@.kind == 'ClusterRole' && @.metadata.name == 'o2-k8s-operator-secrets-write')].kind"
+          value: ClusterRole
+      - equal:
+          path: roleRef
+          value:
+            apiGroup: rbac.authorization.k8s.io
+            kind: ClusterRole
+            name: o2-k8s-operator-secrets-write
+        documentSelector:
+          path: "$[?(@.kind == 'ClusterRoleBinding' && @.metadata.name == 'o2-k8s-operator-secrets-write')].kind"
+          value: ClusterRoleBinding
+      - equal:
+          path: subjects
+          value:
+            - kind: ServiceAccount
+              name: o2-k8s-operator
+              namespace: o2-system
+        documentSelector:
+          path: "$[?(@.kind == 'ClusterRoleBinding' && @.metadata.name == 'o2-k8s-operator-secrets-write')].kind"
+          value: ClusterRoleBinding

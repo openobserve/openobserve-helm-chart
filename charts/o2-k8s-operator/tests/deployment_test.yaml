@@ -190,6 +190,97 @@ tests:
       - equal:
           path: spec.template.metadata.annotations["prometheus.io/port"]
           value: "8080"
+  - it: refuses a podAnnotations checksum/config, which would keep the pods from rolling on a config change
+    template: templates/deployment.yaml
+    set:
+      podAnnotations:
+        checksum/config: fixed
+    asserts:
+      - failedTemplate:
+          errorMessage: podAnnotations.checksum/config is set by the chart to roll the pods on a config change; remove it
+  - it: refuses a podLabels app.kubernetes.io/instance, which would no longer match the selector
+    template: templates/deployment.yaml
+    release:
+      name: demo
+    set:
+      podLabels:
+        app.kubernetes.io/instance: custom
+    asserts:
+      - failedTemplate:
+          errorMessage: podLabels.app.kubernetes.io/instance is a selector label the chart sets; remove it
+  - it: refuses a podLabels app.kubernetes.io/name
+    template: templates/deployment.yaml
+    set:
+      podLabels:
+        app.kubernetes.io/name: custom
+    asserts:
+      - failedTemplate:
+          errorMessage: podLabels.app.kubernetes.io/name is a selector label the chart sets; remove it
+  - it: refuses a podLabels control-plane
+    template: templates/deployment.yaml
+    set:
+      podLabels:
+        control-plane: custom
+    asserts:
+      - failedTemplate:
+          errorMessage: podLabels.control-plane is a selector label the chart sets; remove it
+  - it: adds other podLabels next to the selector labels, which still match the selector
+    template: templates/deployment.yaml
+    set:
+      podLabels:
+        team: obs
+    asserts:
+      - equal:
+          path: spec.selector.matchLabels
+          value:
+            app.kubernetes.io/name: o2-k8s-operator
+            app.kubernetes.io/instance: o2-k8s-operator
+            control-plane: controller-manager
+      - isSubset:
+          path: spec.template.metadata.labels
+          content:
+            app.kubernetes.io/name: o2-k8s-operator
+            app.kubernetes.io/instance: o2-k8s-operator
+            control-plane: controller-manager
+            team: obs
+  - it: refuses metrics.port equal to healthPort
+    template: templates/deployment.yaml
+    set:
+      metrics.port: 8081
+    asserts:
+      - failedTemplate:
+          errorMessage: metrics.port and healthPort are both 8081; the operator listens on each port separately
+  - it: refuses metrics.port equal to webhook.port
+    template: templates/deployment.yaml
+    set:
+      metrics.port: 9443
+    asserts:
+      - failedTemplate:
+          errorMessage: metrics.port and webhook.port are both 9443; the operator listens on each port separately
+  - it: refuses healthPort equal to webhook.port
+    template: templates/deployment.yaml
+    set:
+      healthPort: 9443
+    asserts:
+      - failedTemplate:
+          errorMessage: healthPort and webhook.port are both 9443; the operator listens on each port separately
+  - it: allows healthPort on webhook.port while the webhook is disabled
+    template: templates/deployment.yaml
+    set:
+      healthPort: 9443
+      webhook.enabled: false
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].ports[1].containerPort
+          value: 9443
+  - it: still refuses metrics.port equal to healthPort while the webhook is disabled
+    template: templates/deployment.yaml
+    set:
+      metrics.port: 8081
+      webhook.enabled: false
+    asserts:
+      - failedTemplate:
+          errorMessage: metrics.port and healthPort are both 8081; the operator listens on each port separately
   - it: renders the scheduling values and the release in the default affinity
     template: templates/deployment.yaml
     set:

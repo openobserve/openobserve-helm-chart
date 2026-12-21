@@ -43,7 +43,10 @@ From a checkout of this repository: `helm install o2-k8s-operator charts/o2-k8s-
 
 Everything is created in the release namespace. Resource names start with the
 release's full name: the release name if it contains `o2-k8s-operator`,
-otherwise `<release>-o2-k8s-operator` (`fullnameOverride` replaces it).
+otherwise `<release>-o2-k8s-operator` (`fullnameOverride` replaces it). Service
+names must be DNS-1035 labels, so in the two Service names dots become `-` and a
+name that does not start with a letter gets the prefix `o2-` (release `ops.eu`:
+`ops-eu-o2-k8s-operator-metrics`; release `123`: `o2-123-o2-k8s-operator-webhook`).
 
 ## Upgrade
 
@@ -59,7 +62,8 @@ helm upgrade o2-k8s-operator openobserve/o2-k8s-operator \
 - A change to any `config.*` value rolls the pods: the pod template carries a
   checksum of the ConfigMap, because the operator reads its settings only at
   start.
-- The webhook certificate Helm generated on install is reused (see below).
+- The webhook certificate Helm generated is reused until 30 days before it
+  expires, then renewed (see below).
 
 ### CRD upgrades
 
@@ -119,7 +123,7 @@ The CRDs stay (`crds.keep`). Delete them yourself once nothing uses them:
 
 | `webhook.certManager.enabled` | Certificate |
 |---|---|
-| `false` (default) | Helm generates a CA and a serving certificate (`genCA`, `genSignedCert`, valid `webhook.certValidityDays`) into the Secret `<fullname>-webhook-cert`, and sets every webhook's `caBundle` to that CA. On upgrade the chart reads the Secret back with `lookup` and reuses it, so neither the certificate nor `caBundle` changes; if the Secret holds a certificate or key that does not parse, the upgrade fails and asks you to delete it. Delete the Secret and upgrade to rotate. `helm template` and `--dry-run=client` cannot read the cluster and always show a new pair. |
+| `false` (default) | Helm generates a CA and a serving certificate (`genCA`, `genSignedCert`, valid `webhook.certValidityDays`) into the Secret `<fullname>-webhook-cert`, and sets every webhook's `caBundle` to that CA. The Secret carries the expiry and a SHA-256 checksum of the CA, certificate, key, expiry and webhook Service host (annotations `openobserve.ai/webhook-cert-not-after` and `openobserve.ai/webhook-cert-checksum`). On upgrade the chart reads the Secret back with `lookup` and reuses it only when that checksum still matches and more than 30 days remain; otherwise (a changed or foreign key, certificate or CA, a Secret without the annotations, or a certificate close to expiry) it generates a new pair, and webhook calls may fail for about a minute until the pods load it. Templates cannot parse X.509, so the checksum is what proves the stored key, certificate and CA belong together. Delete the Secret and upgrade to rotate early. `helm template` and `--dry-run=client` cannot read the cluster and always show a new pair. |
 | `true` | cert-manager (installed separately) issues the certificate from the chart's self-signed `Issuer`, or from `webhook.certManager.issuerRef`, into the Secret `<fullname>-webhook-cert-manager`, and fills `caBundle` through the `cert-manager.io/inject-ca-from` annotation. |
 
 The two Secrets have different names, so `webhook.certManager.enabled` can be
@@ -141,9 +145,16 @@ by name (`get` only):
   `<fullname>-secrets`.
 - `rbac.secretsClusterWide=false`: nothing cluster-wide. Each namespace in
   `rbac.secretNamespaces` gets a Role and RoleBinding `<fullname>-secrets`; for
-  other namespaces that hold `Config`s, create the same pair yourself (see
-  [Security](https://github.com/openobserve/o2-k8s-operator/blob/main/docs/guides/security.md#hardened-secret-access)). A `Config`
-  without access goes `Ready=False` with a `forbidden` error.
+  other namespaces whose Secrets the operator reads, create the same pair yourself (see
+  [Security](https://github.com/openobserve/o2-k8s-operator/blob/main/docs/guides/security.md#hardened-secret-access)).
+  A resource without access goes `Ready=False` with a `forbidden` error.
+
+The operator reads Secrets in two places, so `rbac.secretNamespaces` must list both:
+
+| Namespace | Secrets read there |
+|---|---|
+| each namespace that holds a `Config` | the `Config`'s credentials Secret and `caBundleSecretRef` |
+| each namespace whose resources name a Secret of their own, including namespaces that use a `Config` shared through `allowedNamespaces` | `Synthetic` `auth.secretRef` (and the Secrets its cookies and variables name), `OncallTeam` `emailFrom`, and the `tokenSecretRef` of `IngestionToken`, `OpenObserveServiceAccount`, `IncidentIntegration` and `FleetToken` |
 
 Writing Secrets is off by default (least privilege). The kinds that store a
 token in a Secret they create and own need it:
@@ -172,7 +183,7 @@ a one-line hardening hint. For production, narrow every grant:
 | Value | Production setting | Why |
 |---|---|---|
 | `rbac.secretsClusterWide` | `false` | No cluster-wide Secret read |
-| `rbac.secretNamespaces` | the namespaces that hold `Config`s, e.g. `[team-a, team-b]` | Role and RoleBinding `<fullname>-secrets` (`get` on Secrets) in each, and nowhere else |
+| `rbac.secretNamespaces` | the namespaces that hold `Config`s and those whose resources name a Secret of their own (see [RBAC](#rbac)), e.g. `[team-a, team-b, team-c]` | Role and RoleBinding `<fullname>-secrets` (`get` on Secrets) in each, and nowhere else |
 | `rbac.secretsWrite` | `false` | No Secret writes; turn on only for the token kinds above (`FleetToken`, or `IngestionToken`, `OpenObserveServiceAccount` and `IncidentIntegration` with `tokenSecretRef`), then scoped to the same namespaces |
 | `config.allowedEndpoints` | your OpenObserve URLs | Credentials go only to these endpoints |
 | `config.allowAnyEndpoint` | `false` | Never accept an endpoint outside the allowlist |
@@ -199,8 +210,10 @@ helm upgrade o2-k8s-operator openobserve/o2-k8s-operator -n o2operator --reuse-v
   --set rbac.secretsWrite=false
 ```
 
-A `Config` in a namespace that is not listed goes `Ready=False` with a
-`forbidden` error; add the namespace and upgrade. The plain-manifest install
+A `Config` in a namespace that is not listed, or a resource that names a Secret
+in such a namespace (for example a `Synthetic` using a `Config` shared through
+`allowedNamespaces`), goes `Ready=False` with a `forbidden` error; add the
+namespace and upgrade. The plain-manifest install
 reaches the same state with a RoleBinding per namespace in place of the
 cluster-wide binding; see
 [Hardened Secret access](https://github.com/openobserve/o2-k8s-operator/blob/main/docs/guides/security.md#hardened-secret-access).
@@ -225,17 +238,17 @@ that no Secret access is bound cluster-wide.
 | `serviceAccount.name` | `""` | Empty uses the full name |
 | `serviceAccount.annotations` | `{}` | |
 | `rbac.secretsClusterWide` | `true` | Bind `get` on Secrets cluster-wide |
-| `rbac.secretNamespaces` | `[]` | With `secretsClusterWide=false`: namespaces that get a Secret Role and RoleBinding |
+| `rbac.secretNamespaces` | `[]` | With `secretsClusterWide=false`: namespaces that get a Secret Role and RoleBinding; list every namespace whose Secrets the operator reads (see [RBAC](#rbac)) |
 | `rbac.secretsWrite` | `false` | Bind `create` and `update` on Secrets (`<fullname>-secrets-write`, scoped like the read grant); off by default, needed for the token Secrets of `FleetToken`, `IngestionToken`, `OpenObserveServiceAccount` and `IncidentIntegration` |
-| `leaderElection.enabled` | `true` | `--leader-elect`; keep on with more than one replica |
-| `config.allowedEndpoints` | `[]` | `O2_ALLOWED_ENDPOINTS`: URL prefixes a `Config` endpoint must match, each `http(s)://host[:port][/path]`. Required |
+| `leaderElection.enabled` | `true` | `--leader-elect`; keep on with more than one replica; must be set (`null` is refused) |
+| `config.allowedEndpoints` | `[]` | `O2_ALLOWED_ENDPOINTS`: URL prefixes a `Config` endpoint must match, each `http(s)://host[:port][/path]` with a numeric port of 1 to 65535. Required; `http://` entries also need `allowInsecureEndpoints`, and the install notes warn about them otherwise |
 | `config.allowAnyEndpoint` | `false` | `O2_ALLOW_ANY_ENDPOINT`: accept any endpoint |
 | `config.allowInsecureEndpoints` | `false` | `O2_ALLOW_INSECURE_ENDPOINTS`: allow `http://` and `tlsVerify: false` |
 | `config.identityKinds` | `[]` | `O2_ENABLE_IDENTITY_KINDS`: opt-in org-wide kinds, `[all]` or names of `IngestionToken`, `OpenObserveServiceAccount`, `OpenObserveRole`, `OpenObserveGroup`; Configs also need the annotation `openobserve.ai/org-wide-kinds: identity` |
 | `config.promruleCrossNamespaceBindings` | `[]` | `O2_PROMRULE_CROSS_NAMESPACE_BINDINGS`: namespaces whose bindings may read other namespaces' rules (`*` for all) |
 | `config.orgKinds` | `[]` | `O2_ENABLE_ORG_KINDS`: org-wide kinds to turn on, `["all"]` or kind names (OrgSettings, AlertCalibrationConfig, FleetSettings, OncallRoutingConfig, FleetConfig, Fleet, FleetToken); off by default, and each Config must consent with the annotation `openobserve.ai/org-wide-kinds: org` |
 | `config.orgKindsObserveOnly` | `false` | `O2_ORG_KINDS_OBSERVE_ONLY`: force Observe mode on every org kind (the singletons only read, the fleet kinds write nothing) |
-| `config.maxResponseBytes` | `67108864` | `O2_MAX_RESPONSE_BYTES` |
+| `config.maxResponseBytes` | `67108864` | `O2_MAX_RESPONSE_BYTES`; must be set (`null` is refused) |
 | `config.logLevel` | `info` | `O2OPERATOR_LOG_LEVEL`: `error`, `info`, `debug`, `debug2` or an integer |
 | `config.concurrency.{alert,template,destination,pipeline,function,config,dashboard,promrule,folder,stream,savedView,compositeAlert,slo,synthetic,anomalyAlert,downtime,regexPattern,streamPatternAssociation,oncallTeam,oncallOwnershipRule,incidentIntegration}` | `1` | `*_CONTROLLER_CONCURRENCY` |
 | `config.rateLimit.rps` | `10` | `O2_RATE_LIMIT_RPS`, per OpenObserve endpoint |
@@ -247,32 +260,32 @@ that no Secret access is bound cluster-wide.
 | `config.http.idleConnTimeout` | `90s` | `O2_IDLE_CONN_TIMEOUT` |
 | `config.reconcileIntervalSeconds` | `60` | `RECONCILE_INTERVAL_SECONDS` |
 | `config.promruleReconcileIntervalSeconds` | `60` | `PROMRULE_RECONCILE_INTERVAL_SECONDS` |
-| `config.resyncIntervalSeconds` | `600` | `RESYNC_INTERVAL_SECONDS`: drift correction; every synced object is written again this often, `0` turns it off |
+| `config.resyncIntervalSeconds` | `600` | `RESYNC_INTERVAL_SECONDS`: drift correction; every synced object is written again this often, `0` turns it off; must be set (`null` is refused) |
 | `config.orgCacheTTL` | `""` | `O2_ORG_CACHE_TTL`: how long an organization lookup is reused (operator default `5m`; `"0"` turns it off) |
 | `config.clusterName` | `""` | `CLUSTER_NAME`; empty uses the `kube-system` namespace UID |
 | `config.skipStreamValidation` | `false` | `SKIP_STREAM_VALIDATION=true` |
 | `config.skipApiValidation` | `false` | `SKIP_API_VALIDATION=true` |
 | `config.extraEnv` | `{}` | Extra variables in the ConfigMap; a variable the chart sets from a `config.*` value is refused |
-| `webhook.enabled` | `true` | Register the admission webhook |
-| `webhook.port` | `9443` | Webhook server port in the pod |
+| `webhook.enabled` | `true` | Register the admission webhook; must be set (`null` is refused) |
+| `webhook.port` | `9443` | Webhook server port in the pod; must differ from `metrics.port` and `healthPort` |
 | `webhook.failurePolicy` | `Fail` | `Fail` or `Ignore` |
 | `webhook.timeoutSeconds` | `10` | 1 to 30 |
 | `webhook.certManager.enabled` | `false` | Use cert-manager for the serving certificate |
 | `webhook.certManager.issuerRef` | `{}` | Existing issuer, e.g. `{kind: ClusterIssuer, name: my-ca}`; `name` is required once any field is set |
-| `webhook.certValidityDays` | `3650` | Validity of the certificate Helm generates |
+| `webhook.certValidityDays` | `3650` | Validity of the certificate Helm generates; at least 1, and `null` is refused. At 30 or less every upgrade renews it |
 | `crds.install` | `true` | Install and upgrade the CRDs; must be set (`null` is refused) |
 | `crds.keep` | `true` | Annotate the CRDs `helm.sh/resource-policy: keep`; must be set (`null` is refused) |
-| `metrics.port` | `8080` | Metrics port (`/metrics`) and metrics Service port |
+| `metrics.port` | `8080` | Metrics port (`/metrics`) and metrics Service port; must differ from `healthPort` and, with the webhook on, `webhook.port` |
 | `metrics.service.annotations` | Prometheus scrape annotations | `prometheus.io/port` is added as `metrics.port` unless set here |
-| `healthPort` | `8081` | Probe port (`/healthz`, `/readyz`) |
+| `healthPort` | `8081` | Probe port (`/healthz`, `/readyz`); must be set and differ from the other ports |
 | `extraArgs` | `[]` | Extra container arguments, e.g. `[--zap-encoder=json]` |
 | `pdb.enabled` | `true` | PodDisruptionBudget, rendered only with more than one replica |
 | `pdb.minAvailable` | `1` | |
 | `resources` | requests 200m / 256Mi, limits 1 CPU / 1Gi | |
 | `podSecurityContext` | `{}` | |
 | `securityContext` | non-root 65534, read-only root filesystem, no capabilities, `RuntimeDefault` seccomp | Same as `manifests/03-deployment.yaml` |
-| `podAnnotations` | `{}` | Merged over the Prometheus scrape annotations |
-| `podLabels` | `{}` | |
+| `podAnnotations` | `{}` | Merged over the Prometheus scrape annotations; `checksum/config` is the chart's and is refused |
+| `podLabels` | `{}` | Merged over the chart's labels; the selector labels `app.kubernetes.io/name`, `app.kubernetes.io/instance` and `control-plane` are refused |
 | `priorityClassName` | `""` | |
 | `nodeSelector` | `kubernetes.io/os: linux` | |
 | `tolerations` | control-plane and master `NoSchedule` | |
@@ -301,6 +314,11 @@ charts/o2-k8s-operator/scripts/sync-crds.sh v2.1.0             # a released oper
 charts/o2-k8s-operator/scripts/sync-crds.sh ../o2-k8s-operator # an operator checkout
 ```
 
+It changes nothing unless every input is one complete CRD named after its file
+(`01-o2alerts.crd.yaml` must define `alerts.openobserve.ai` with names, scope and
+versions with a schema), and it never overwrites a file in `templates/crds/`
+that it did not generate.
+
 For each new operator release:
 
 1. Set `appVersion` in `Chart.yaml` to the operator tag (for example `"v2.1.0"`),
@@ -328,6 +346,7 @@ helm lint --strict charts/o2-k8s-operator -f charts/o2-k8s-operator/values-produ
 helm unittest charts/o2-k8s-operator       # helm-unittest v1.0.3, as in CI
 charts/o2-k8s-operator/scripts/sync-crds_test.sh
 charts/o2-k8s-operator/scripts/docs_test.sh
+charts/o2-k8s-operator/scripts/webhook-cert_test.sh   # needs openssl
 ```
 
 The operator repository's `INSTALL_METHOD=helm make e2e` installs this chart

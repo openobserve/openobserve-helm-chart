@@ -18,8 +18,28 @@ are read or sent until you allow the URLs your Configs use, for example:
 WARNING: config.allowAnyEndpoint is true. Anyone who can write a Config can send that
 namespace's credentials Secret to any host.
 {{- else }}
+{{- $usable := list }}
+{{- $refused := list }}
+{{- range .Values.config.allowedEndpoints }}
+{{- if and (hasPrefix "http://" .) (not $.Values.config.allowInsecureEndpoints) }}
+{{- $refused = append $refused . }}
+{{- else }}
+{{- $usable = append $usable . }}
+{{- end }}
+{{- end }}
+{{- with $usable }}
 
-Configs may use: {{ join ", " .Values.config.allowedEndpoints }}
+Configs may use: {{ join ", " . }}
+{{- end }}
+{{- with $refused }}
+
+WARNING: config.allowInsecureEndpoints is false, so the operator refuses these http:// entries of
+config.allowedEndpoints: {{ join ", " . }}
+{{- if not $usable }}
+No allowed endpoint is usable: every Config is refused (Ready=False, reason EndpointRefused).
+{{- end }}
+Use https:// URLs, or set config.allowInsecureEndpoints=true to accept plain http.
+{{- end }}
 {{- end }}
 {{- if .Values.config.allowInsecureEndpoints }}
 
@@ -39,7 +59,8 @@ Hardening: the operator can read Secrets in every namespace (rbac.secretsCluster
 {{- else if empty .Values.rbac.secretNamespaces }}
 
 WARNING: rbac.secretsClusterWide is false and rbac.secretNamespaces is empty, so the operator
-cannot read any credentials Secret. List the namespaces that hold Configs in rbac.secretNamespaces.
+cannot read any credentials Secret. List in rbac.secretNamespaces the namespaces that hold Configs, and those
+whose resources name a Secret of their own (Synthetic auth.secretRef, OncallTeam emailFrom, tokenSecretRef).
 {{- end }}
 {{- $orgKinds := .Values.config.orgKinds }}
 {{- if and (or (has "all" $orgKinds) (has "FleetToken" $orgKinds)) (not .Values.config.orgKindsObserveOnly) (not .Values.rbac.secretsWrite) }}

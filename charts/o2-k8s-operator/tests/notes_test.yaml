@@ -101,3 +101,42 @@ tests:
     asserts:
       - notMatchRegexRaw:
           pattern: FleetToken is enabled
+  - it: does not advertise an http:// endpoint the operator refuses while allowInsecureEndpoints is false
+    set:
+      config.allowedEndpoints: ["http://openobserve.openobserve.svc:5080"]
+    asserts:
+      - notMatchRegexRaw:
+          pattern: Configs may use
+      - matchRegexRaw:
+          pattern: "WARNING: config.allowInsecureEndpoints is false, so the operator refuses these http:// entries of\nconfig.allowedEndpoints: http://openobserve.openobserve.svc:5080\nNo allowed endpoint is usable"
+  - it: lists only the https:// endpoints and warns about the http:// ones
+    set:
+      config.allowedEndpoints: [https://openobserve.example.com, "http://openobserve.openobserve.svc:5080"]
+    asserts:
+      - matchRegexRaw:
+          pattern: "(?m)^Configs may use: https://openobserve.example.com$"
+      - matchRegexRaw:
+          pattern: "config.allowedEndpoints: http://openobserve.openobserve.svc:5080\nUse https:// URLs"
+      - notMatchRegexRaw:
+          pattern: No allowed endpoint is usable
+  - it: lists http:// endpoints once allowInsecureEndpoints is true
+    set:
+      config.allowedEndpoints: ["http://openobserve.openobserve.svc:5080"]
+      config.allowInsecureEndpoints: true
+    asserts:
+      - matchRegexRaw:
+          pattern: "Configs may use: http://openobserve.openobserve.svc:5080"
+      - notMatchRegexRaw:
+          pattern: refuses these http://
+  - it: refuses an endpoint with a non-numeric port instead of listing it as usable
+    set:
+      config.allowedEndpoints: ["https://example.com:abc"]
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/allowedEndpoints/0'"
+  - it: names the namespaces of resources that read their own Secrets in the empty secretNamespaces warning
+    set:
+      rbac.secretsClusterWide: false
+    asserts:
+      - matchRegexRaw:
+          pattern: "whose resources name a Secret of their own \\(Synthetic auth.secretRef, OncallTeam emailFrom, tokenSecretRef\\)"
