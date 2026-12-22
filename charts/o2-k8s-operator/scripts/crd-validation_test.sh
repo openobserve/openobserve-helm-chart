@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Checks that the rendered CRD schemas refuse values that an immutability rule would make impossible to correct, or
+# that no server ID can hold, even with the admission webhook off. Needs helm and mikefarah yq v4 (whose regex is Go's RE2,
+# as in the API server).
+# Usage: scripts/crd-validation_test.sh
+set -euo pipefail
+
+chart="$(cd "$(dirname "$0")/.." && pwd)"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+failures=0
+
+fail() {
+  echo "FAIL $*" >&2
+  failures=$((failures + 1))
+}
+
+# admits FILE FIELD VALUE: whether the string schema at spec.FIELD (a dotted path below spec, where [] is a list's
+# items) accepts VALUE by minLength, maxLength and pattern.
+admits() {
+  local path=".spec.versions[0].schema.openAPIV3Schema.properties.spec"
+  local part
+  IFS=. read -ra parts <<< "$2"
+  for part in "${parts[@]}"; do
+    if [[ "$part" == *"[]" ]]; then
+      path="${path}.properties.${part%\[\]}.items"
+    else
+      path="${path}.properties.${part}"
+    fi
+  done
+  V="$3" yq -e "${path}"' as $s | ($s | has("type")) as $known |
+    strenv(V) as $v | ($v | split("") | length) as $n |
+    [$known, (($s.minLength // 0) <= $n), (($s.maxLength // 1000000) >= $n), ($v | test($s.pattern // ""))] | all' "$1" > /dev/null 2>&1
+}
+
+# check FILE FIELD refused|admitted VALUE...
+check() {
+  local file="$1" field="$2" want="$3"
+  shift 3
+  for v in "$@"; do
+    if admits "$file" "$field" "$v"; then
+      [[ "$want" == admitted ]] || fail "$(basename "$file") spec.${field} \"${v}\" is admitted by the schema"
+    else
+      [[ "$want" == refused ]] || fail "$(basename "$file") spec.${field} \"${v}\" is refused"
+    fi
+  done
+}
+
+domains="${work}/statuspagedomains.yaml"
+helm template t "$chart" --show-only templates/crds/o2statuspagedomains.yaml > "$domains"
+long_label="$(printf 'a%.0s' {1..64}).com"
+long_name="$(printf 'a.%.0s' {1..127})com"
+
+check "$domains" statusPageRef refused "" " " "Public_Status" "page."
+check "$domains" statusPageRef admitted "public-status" "p1"
+# RE2 \s is ASCII only and has no \v, so a pattern of \S alone admits U+00A0, U+2003, U+3000 and a vertical tab.
+nbsp=$'\xc2\xa0' emsp=$'\xe2\x80\x83' ideo=$'\xe3\x80\x80' vt=$'\v' tab=$'\t'
+# An ID of . or .. would point the request at another path of the OpenObserve API.
+check "$domains" statusPageId refused "" "   " " P1" "P1 " "P 1" "$nbsp" "P${emsp}1" "$vt" "P${tab}1" "${ideo}P1" "P1${nbsp}" \
+  "." ".."
+check "$domains" statusPageId admitted "2zL9abc" "P1" "2zL9-abc_DEF.0" ".a" "a." "a" "..." "-"
+
+pages="${work}/statuspages.yaml"
+helm template t "$chart" --show-only templates/crds/o2statuspages.yaml > "$pages"
+check "$pages" "components[].syntheticIds[]" refused "" " " "S 1" "$nbsp" "S${emsp}1" "$vt" "." ".."
+check "$pages" "components[].syntheticIds[]" admitted "2zK1abc" "S1" ".s" "s." "..." "S"
+# maxLength is asserted in crds_test.yaml; a 341 KiB value would exceed Linux's per-variable limit for strenv.
+check "$pages" branding.logoImage refused "data:image/png;base64,iVBORw0K" "iVBO RW0K" "iVBORw0K===" "a=b=" "-_"
+check "$pages" branding.logoImage admitted "" "iVBORw0KGgo=" "AAAA" "AA==" "+/+/"
+check "$pages" branding.faviconImage refused "AAAA AAAA" "AA=A"
+check "$pages" branding.faviconImage admitted "AAABAAEAEBA="
+check "$pages" "components[].syntheticRefs[]" refused "" " " "Invalid_Ref" "API" "-api" "api-" "api..a" "api." \
+  "$(printf 'a%.0s' {1..254})" "api${nbsp}"
+check "$pages" "components[].syntheticRefs[]" admitted "api-a" "a" "api.checks.v1" "$(printf 'a%.0s' {1..253})"
+check "$domains" domain refused "BAD." "status.example.com." "Status.example.com" "localhost" "a..com" "-x.example.com" \
+  "x-.example.com" "o2e2e_1.example.com" "$long_label" "$long_name" " status.example.com"
+check "$domains" domain admitted "status.example.com" "x.y" "o2e2e-20261222-ab12.o2e2e.invalid" "a-b.example.co.uk"
+
+configs="${work}/configs.yaml"
+helm template t "$chart" --show-only templates/crds/o2configs.yaml > "$configs"
+check "$configs" endpoint refused "https://user:pass@openobserve.example.com" "https://user@openobserve.example.com/api" \
+  "http://:pass@o2.svc:5080" "openobserve.example.com" "ftp://openobserve.example.com" "https://" "https:///path"
+check "$configs" endpoint admitted "https://openobserve.example.com/path" "https://openobserve.example.com" \
+  "http://openobserve.openobserve.svc:5080" "https://o2.example.com/api?x=a@b"
+
+if ((failures)); then
+  exit 1
+fi
+echo "crd-validation_test: ok"

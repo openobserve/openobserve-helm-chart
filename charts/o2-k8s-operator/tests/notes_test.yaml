@@ -31,6 +31,9 @@ tests:
   - it: prints no hardening hint or warning with values-production.yaml
     values:
       - ../values-production.yaml
+    # The operator release warning follows appVersion, not these values.
+    set:
+      image.tag: v2.1.0
     asserts:
       - notMatchRegexRaw:
           pattern: (Hardening|WARNING)
@@ -139,4 +142,79 @@ tests:
       rbac.secretsClusterWide: false
     asserts:
       - matchRegexRaw:
-          pattern: "whose resources name a Secret of their own \\(Synthetic auth.secretRef, OncallTeam emailFrom, tokenSecretRef\\)"
+          pattern: "whose resources name a Secret of their own \\(Synthetic auth.secretRef, OncallTeam emailFrom, StatusPage passwordSecretRef,\\s+tokenSecretRef\\)"
+  - it: warns that an operator older than v2.1.0 cannot serve StatusPage or StatusPageDomain, refused by a failing webhook
+    set:
+      image.tag: v2.0.1
+    asserts:
+      - matchRegexRaw:
+          pattern: "(?m)^WARNING: operator v2.0.1 has no StatusPage or StatusPageDomain webhook or controller; they need v2.1.0 or later\\.$"
+      - matchRegexRaw:
+          pattern: "(?m)^With webhook.failurePolicy Fail, creating or updating either kind is refused\\.$"
+  - it: does not promise a refusal when the webhook failurePolicy is Ignore
+    set:
+      image.tag: v2.0.1
+      webhook.failurePolicy: Ignore
+    asserts:
+      - matchRegexRaw:
+          pattern: "(?m)^With webhook.failurePolicy Ignore, either kind is admitted unchecked and never synced\\.$"
+      - notMatchRegexRaw:
+          pattern: refused
+  - it: says an older operator never syncs either kind when the webhook is off
+    set:
+      image.tag: v2.0.1
+      webhook.enabled: false
+    asserts:
+      - matchRegexRaw:
+          pattern: "(?m)^With the webhook off, either kind is admitted unchecked and never synced\\.$"
+      - notMatchRegexRaw:
+          pattern: refused
+  - it: warns about the chart's default appVersion, which is older than v2.1.0
+    asserts:
+      - matchRegexRaw:
+          pattern: "(?m)^WARNING: operator v2\\.0\\.[0-9]+ has no StatusPage or StatusPageDomain webhook"
+  - it: does not warn about status pages once the operator is v2.1.0 or later
+    set:
+      image.tag: v2.1.0
+    asserts:
+      - notMatchRegexRaw:
+          pattern: StatusPageDomain webhook
+  - it: does not guess the operator version from a tag that is not a release
+    set:
+      image.tag: main
+    asserts:
+      - notMatchRegexRaw:
+          pattern: StatusPageDomain webhook
+  - it: does not infer a release when a digest overrides an old tag
+    set:
+      image.tag: v2.0.1
+      image.digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    asserts:
+      - notMatchRegexRaw:
+          pattern: StatusPageDomain webhook
+  - it: does not infer a release when a digest overrides the default appVersion
+    set:
+      image.digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    asserts:
+      - notMatchRegexRaw:
+          pattern: StatusPageDomain webhook
+  - it: renders the notes for a release tag whose patch number overflows semver parsing
+    set:
+      image.tag: v2.1.20261222123000123456
+    asserts:
+      - notFailedTemplate: {}
+      - notMatchRegexRaw:
+          pattern: StatusPageDomain webhook
+  - it: still warns for an older minor release whose patch number overflows semver parsing
+    set:
+      image.tag: v2.0.20261222123000123456
+    asserts:
+      - matchRegexRaw:
+          pattern: "(?m)^WARNING: operator v2.0.20261222123000123456 has no StatusPage or StatusPageDomain webhook"
+  - it: does not guess the operator version from a tag whose major or minor number is out of range
+    set:
+      image.tag: v1.20261222123000123456.0
+    asserts:
+      - notFailedTemplate: {}
+      - notMatchRegexRaw:
+          pattern: StatusPageDomain webhook

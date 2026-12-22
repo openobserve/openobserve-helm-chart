@@ -47,6 +47,18 @@ tests:
   - it: accepts the defaults
     asserts:
       - notFailedTemplate: {}
+  - it: rejects a status page concurrency below 1
+    set:
+      config.concurrency.statusPage: 0
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/concurrency/statusPage'"
+  - it: rejects a status page domain concurrency below 1
+    set:
+      config.concurrency.statusPageDomain: 0
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/concurrency/statusPageDomain'"
   - it: rejects a negative resync interval
     set:
       config.resyncIntervalSeconds: -1

@@ -14,13 +14,13 @@ tests:
           path: rules
           value:
             - apiGroups: [openobserve.ai]
-              resources: [configs, alerts, alerttemplates, dashboards, destinations, functions, pipelines, prometheusrulebindings, folders, streams, savedviews, compositealerts, slos, synthetics, anomalyalerts, downtimes, regexpatterns, streampatternassociations, oncallteams, oncallownershiprules, incidentintegrations]
+              resources: [configs, alerts, alerttemplates, dashboards, destinations, functions, pipelines, prometheusrulebindings, folders, streams, savedviews, compositealerts, slos, synthetics, anomalyalerts, downtimes, regexpatterns, streampatternassociations, oncallteams, oncallownershiprules, incidentintegrations, statuspages, statuspagedomains]
               verbs: [get, list, watch, update]
             - apiGroups: [openobserve.ai]
-              resources: [configs/status, alerts/status, alerttemplates/status, dashboards/status, destinations/status, functions/status, pipelines/status, prometheusrulebindings/status, folders/status, streams/status, savedviews/status, compositealerts/status, slos/status, synthetics/status, anomalyalerts/status, downtimes/status, regexpatterns/status, streampatternassociations/status, oncallteams/status, oncallownershiprules/status, incidentintegrations/status]
+              resources: [configs/status, alerts/status, alerttemplates/status, dashboards/status, destinations/status, functions/status, pipelines/status, prometheusrulebindings/status, folders/status, streams/status, savedviews/status, compositealerts/status, slos/status, synthetics/status, anomalyalerts/status, downtimes/status, regexpatterns/status, streampatternassociations/status, oncallteams/status, oncallownershiprules/status, incidentintegrations/status, statuspages/status, statuspagedomains/status]
               verbs: [update]
             - apiGroups: [openobserve.ai]
-              resources: [configs/finalizers, alerts/finalizers, alerttemplates/finalizers, dashboards/finalizers, destinations/finalizers, functions/finalizers, pipelines/finalizers, prometheusrulebindings/finalizers, folders/finalizers, streams/finalizers, savedviews/finalizers, compositealerts/finalizers, slos/finalizers, synthetics/finalizers, anomalyalerts/finalizers, downtimes/finalizers, regexpatterns/finalizers, streampatternassociations/finalizers, oncallteams/finalizers, oncallownershiprules/finalizers, incidentintegrations/finalizers]
+              resources: [configs/finalizers, alerts/finalizers, alerttemplates/finalizers, dashboards/finalizers, destinations/finalizers, functions/finalizers, pipelines/finalizers, prometheusrulebindings/finalizers, folders/finalizers, streams/finalizers, savedviews/finalizers, compositealerts/finalizers, slos/finalizers, synthetics/finalizers, anomalyalerts/finalizers, downtimes/finalizers, regexpatterns/finalizers, streampatternassociations/finalizers, oncallteams/finalizers, oncallownershiprules/finalizers, incidentintegrations/finalizers, statuspages/finalizers, statuspagedomains/finalizers]
               verbs: [update]
             - apiGroups: [openobserve.ai]
               resources: [ingestiontokens, openobserveserviceaccounts, openobserveroles, openobservegroups]

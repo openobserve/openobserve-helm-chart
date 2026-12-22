@@ -119,7 +119,9 @@ webhooks:
   (list "streampatternassociations" "openobservestreampatternassociation" (list "CREATE" "UPDATE"))
   (list "oncallteams" "openobserveoncallteam" (list "CREATE" "UPDATE"))
   (list "oncallownershiprules" "openobserveoncallownershiprule" (list "CREATE" "UPDATE"))
-  (list "incidentintegrations" "openobserveincidentintegration" (list "CREATE" "UPDATE")) }}
+  (list "incidentintegrations" "openobserveincidentintegration" (list "CREATE" "UPDATE"))
+  (list "statuspages" "openobservestatuspage" (list "CREATE" "UPDATE"))
+  (list "statuspagedomains" "openobservestatuspagedomain" (list "CREATE" "UPDATE")) }}
 {{- range $hooks }}
 - name: validate.{{ index . 0 }}.openobserve.ai
   clientConfig:

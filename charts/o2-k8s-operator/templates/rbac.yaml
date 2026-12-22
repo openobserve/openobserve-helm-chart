@@ -33,6 +33,8 @@ rules:
   - oncallteams
   - oncallownershiprules
   - incidentintegrations
+  - statuspages
+  - statuspagedomains
   verbs:
   - get
   - list
@@ -63,6 +65,8 @@ rules:
   - oncallteams/status
   - oncallownershiprules/status
   - incidentintegrations/status
+  - statuspages/status
+  - statuspagedomains/status
   verbs:
   - update
 # Finalizer changes where the OwnerReferencesPermissionEnforcement admission plugin is on
@@ -90,6 +94,8 @@ rules:
   - oncallteams/finalizers
   - oncallownershiprules/finalizers
   - incidentintegrations/finalizers
+  - statuspages/finalizers
+  - statuspagedomains/finalizers
   verbs:
   - update
 # Identity kinds (opt-in, O2_ENABLE_IDENTITY_KINDS): real or dormant controllers watch them; groups also watch the roles they reference; Update adds and removes finalizers

@@ -17,7 +17,7 @@ tests:
           value: o2-k8s-operator-validating-webhook
       - lengthEqual:
           path: webhooks
-          count: 31
+          count: 33
       - equal:
           path: webhooks[0].name
           value: validate.alerts.openobserve.ai
@@ -277,6 +277,32 @@ tests:
             - apiGroups: [openobserve.ai]
               apiVersions: [v1alpha1]
               resources: [incidentintegrations]
+              operations: [CREATE, UPDATE]
+      - equal:
+          path: webhooks[31].name
+          value: validate.statuspages.openobserve.ai
+      - equal:
+          path: webhooks[31].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobservestatuspage
+      - equal:
+          path: webhooks[31].rules
+          value:
+            - apiGroups: [openobserve.ai]
+              apiVersions: [v1alpha1]
+              resources: [statuspages]
+              operations: [CREATE, UPDATE]
+      - equal:
+          path: webhooks[32].name
+          value: validate.statuspagedomains.openobserve.ai
+      - equal:
+          path: webhooks[32].clientConfig.service.path
+          value: /validate-openobserve-ai-v1alpha1-openobservestatuspagedomain
+      - equal:
+          path: webhooks[32].rules
+          value:
+            - apiGroups: [openobserve.ai]
+              apiVersions: [v1alpha1]
+              resources: [statuspagedomains]
               operations: [CREATE, UPDATE]
       - equal:
           path: webhooks[*].failurePolicy
