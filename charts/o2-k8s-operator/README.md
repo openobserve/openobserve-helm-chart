@@ -1,13 +1,14 @@
 # o2-k8s-operator Helm chart
 
 Installs the [OpenObserve Kubernetes operator](https://github.com/openobserve/o2-k8s-operator):
-the thirty-two `openobserve.ai` CRDs, the operator Deployment, its RBAC, and the
+the thirty-four `openobserve.ai` CRDs, the operator Deployment, its RBAC, and the
 validating admission webhook. The operator turns `Config`, `Alert`,
 `AlertTemplate`, `Destination`, `Function`, `Pipeline`, `Dashboard`,
 `PrometheusRuleBinding`, `Folder`, `Stream`, `SavedView`, `CompositeAlert`,
 `SLO`, `Synthetic`, `AnomalyAlert`, `Downtime`, `RegexPattern`,
-`StreamPatternAssociation`, `OncallTeam`, `OncallOwnershipRule` and
-`IncidentIntegration` resources into objects in OpenObserve. The org-wide kinds
+`StreamPatternAssociation`, `OncallTeam`, `OncallOwnershipRule`,
+`IncidentIntegration`, `StatusPage` and `StatusPageDomain` resources into
+objects in OpenObserve. The org-wide kinds
 (`OrgSettings`, `AlertCalibrationConfig`, `FleetSettings`, `OncallRoutingConfig`,
 `FleetConfig`, `Fleet`, `FleetToken`) and identity kinds (`IngestionToken`,
 `OpenObserveServiceAccount`, `OpenObserveRole`, `OpenObserveGroup`) are off
@@ -23,6 +24,16 @@ until `config.orgKinds` or `config.identityKinds` enables them.
 The chart version is the chart's own semver and moves independently of the
 operator release it installs (`appVersion`).
 
+`StatusPage` and `StatusPageDomain` need operator v2.1.0 or later, which is
+the chart's `appVersion`. The chart renders their CRDs, RBAC and webhook
+entries whatever the image, and an older operator has neither a webhook handler
+nor a controller for them: with `webhook.failurePolicy: Fail` every create and
+update of either kind is refused, and with `Ignore` or the webhook off they are
+admitted unchecked and never synced. A pinned `image.tag` must be v2.1.0 or
+later, and a pinned `image.digest`, which wins over the tag, must be such a
+release's; `helm upgrade --reuse-values` keeps both. The install notes warn
+while the tag is older.
+
 ## Install
 
 ```bash
@@ -37,7 +48,10 @@ helm install o2-k8s-operator openobserve/o2-k8s-operator \
 `config.allowAnyEndpoint` is false) the chart installs, but every `Config` is
 refused with reason `EndpointRefused` and no credentials are read or sent. The
 install notes say so. For an in-cluster OpenObserve over plain HTTP add
-`--set config.allowInsecureEndpoints=true`.
+`--set config.allowInsecureEndpoints=true`. A `Config` endpoint must not carry
+credentials: the CRD refuses a URL with a user name or password, such as
+`https://user:pass@openobserve.example.com`; they belong in the `Config`'s
+`credentialsSecretRef`.
 
 From a checkout of this repository: `helm install o2-k8s-operator charts/o2-k8s-operator ...`.
 
@@ -87,6 +101,8 @@ an `Alert` an `SLO` still measures) is retried, so `SLO`s and `Alert`s go
 together.
 
 ```bash
+kubectl delete statuspagedomains.openobserve.ai --all -A
+kubectl delete statuspages.openobserve.ai --all -A
 kubectl delete downtimes.openobserve.ai,compositealerts.openobserve.ai,prometheusrulebindings.openobserve.ai,dashboards.openobserve.ai,pipelines.openobserve.ai,savedviews.openobserve.ai,synthetics.openobserve.ai,anomalyalerts.openobserve.ai,streampatternassociations.openobserve.ai,oncallownershiprules.openobserve.ai,oncallroutingconfigs.openobserve.ai,incidentintegrations.openobserve.ai,fleettokens.openobserve.ai,openobservegroups.openobserve.ai --all -A
 kubectl delete slos.openobserve.ai,alerts.openobserve.ai,regexpatterns.openobserve.ai,oncallteams.openobserve.ai,fleets.openobserve.ai,openobserveroles.openobserve.ai,openobserveserviceaccounts.openobserve.ai,ingestiontokens.openobserve.ai --all -A
 kubectl delete destinations.openobserve.ai,functions.openobserve.ai,folders.openobserve.ai,streams.openobserve.ai,fleetconfigs.openobserve.ai,orgsettings.openobserve.ai,alertcalibrationconfigs.openobserve.ai,fleetsettings.openobserve.ai --all -A
@@ -103,10 +119,11 @@ What a delete leaves in OpenObserve:
 
 - A `Stream` keeps the stream and its data unless its `spec.deletionPolicy` is
   `Delete`. Set that first to drop the data.
-- A `Folder` (once empty), `SavedView`, `CompositeAlert`, `SLO` or `Synthetic`
-  taken over with `spec.adopt: true` is deleted with its resource, although the
-  operator did not create it. To keep such an object, remove the resource's
-  finalizers instead (the operator's
+- A `Folder` (once empty), `SavedView`, `CompositeAlert`, `SLO`, `Synthetic`
+  or `StatusPage` taken over with `spec.adopt: true` is deleted with its
+  resource, although the operator did not create it, and an adopted
+  `StatusPageDomain` releases its hostname claim. To keep such an object,
+  remove the resource's finalizers instead (the operator's
   [Troubleshooting](https://github.com/openobserve/o2-k8s-operator/blob/main/docs/guides/troubleshooting.md)
   guide shows how); the object then stays in OpenObserve.
 - The org-wide kinds follow
@@ -154,7 +171,7 @@ The operator reads Secrets in two places, so `rbac.secretNamespaces` must list b
 | Namespace | Secrets read there |
 |---|---|
 | each namespace that holds a `Config` | the `Config`'s credentials Secret and `caBundleSecretRef` |
-| each namespace whose resources name a Secret of their own, including namespaces that use a `Config` shared through `allowedNamespaces` | `Synthetic` `auth.secretRef` (and the Secrets its cookies and variables name), `OncallTeam` `emailFrom`, and the `tokenSecretRef` of `IngestionToken`, `OpenObserveServiceAccount`, `IncidentIntegration` and `FleetToken` |
+| each namespace whose resources name a Secret of their own, including namespaces that use a `Config` shared through `allowedNamespaces` | `Synthetic` `auth.secretRef` (and the Secrets its cookies and variables name), `OncallTeam` `emailFrom`, `StatusPage` `passwordSecretRef`, and the `tokenSecretRef` of `IngestionToken`, `OpenObserveServiceAccount`, `IncidentIntegration` and `FleetToken` |
 
 Writing Secrets is off by default (least privilege). The kinds that store a
 token in a Secret they create and own need it:
@@ -211,9 +228,9 @@ helm upgrade o2-k8s-operator openobserve/o2-k8s-operator -n o2operator --reuse-v
 ```
 
 A `Config` in a namespace that is not listed, or a resource that names a Secret
-in such a namespace (for example a `Synthetic` using a `Config` shared through
-`allowedNamespaces`), goes `Ready=False` with a `forbidden` error; add the
-namespace and upgrade. The plain-manifest install
+in such a namespace (for example a `Synthetic`, or a `StatusPage` with a
+`passwordSecretRef`, using a `Config` shared through `allowedNamespaces`), goes
+`Ready=False` with a `forbidden` error; add the namespace and upgrade. The plain-manifest install
 reaches the same state with a RoleBinding per namespace in place of the
 cluster-wide binding; see
 [Hardened Secret access](https://github.com/openobserve/o2-k8s-operator/blob/main/docs/guides/security.md#hardened-secret-access).
@@ -250,7 +267,7 @@ that no Secret access is bound cluster-wide.
 | `config.orgKindsObserveOnly` | `false` | `O2_ORG_KINDS_OBSERVE_ONLY`: force Observe mode on every org kind (the singletons only read, the fleet kinds write nothing) |
 | `config.maxResponseBytes` | `67108864` | `O2_MAX_RESPONSE_BYTES`; must be set (`null` is refused) |
 | `config.logLevel` | `info` | `O2OPERATOR_LOG_LEVEL`: `error`, `info`, `debug`, `debug2` or an integer |
-| `config.concurrency.{alert,template,destination,pipeline,function,config,dashboard,promrule,folder,stream,savedView,compositeAlert,slo,synthetic,anomalyAlert,downtime,regexPattern,streamPatternAssociation,oncallTeam,oncallOwnershipRule,incidentIntegration}` | `1` | `*_CONTROLLER_CONCURRENCY` |
+| `config.concurrency.{alert,template,destination,pipeline,function,config,dashboard,promrule,folder,stream,savedView,compositeAlert,slo,synthetic,anomalyAlert,downtime,regexPattern,streamPatternAssociation,oncallTeam,oncallOwnershipRule,incidentIntegration,statusPage,statusPageDomain}` | `1` | `*_CONTROLLER_CONCURRENCY`; an absent or `null` key, such as a new one after `helm upgrade --reuse-values`, also gives `1`. `--reuse-values` keeps a stored count even when `--set` gives `null`, so reset one with `1`. A `config.extraEnv` entry `STATUSPAGE_CONTROLLER_CONCURRENCY` or `STATUSPAGEDOMAIN_CONTROLLER_CONCURRENCY` overrides `statusPage` or `statusPageDomain` |
 | `config.rateLimit.rps` | `10` | `O2_RATE_LIMIT_RPS`, per OpenObserve endpoint |
 | `config.rateLimit.burst` | `20` | `O2_RATE_LIMIT_BURST` |
 | `config.http.timeout` | `30s` | `O2_HTTP_TIMEOUT` |
@@ -265,7 +282,7 @@ that no Secret access is bound cluster-wide.
 | `config.clusterName` | `""` | `CLUSTER_NAME`; empty uses the `kube-system` namespace UID |
 | `config.skipStreamValidation` | `false` | `SKIP_STREAM_VALIDATION=true` |
 | `config.skipApiValidation` | `false` | `SKIP_API_VALIDATION=true` |
-| `config.extraEnv` | `{}` | Extra variables in the ConfigMap; a variable the chart sets from a `config.*` value is refused |
+| `config.extraEnv` | `{}` | Extra variables in the ConfigMap; a variable the chart sets from a `config.*` value is refused, except `STATUSPAGE_CONTROLLER_CONCURRENCY` and `STATUSPAGEDOMAIN_CONTROLLER_CONCURRENCY`, which override `config.concurrency.statusPage` and `statusPageDomain` and are written as given |
 | `webhook.enabled` | `true` | Register the admission webhook; must be set (`null` is refused) |
 | `webhook.port` | `9443` | Webhook server port in the pod; must differ from `metrics.port` and `healthPort` |
 | `webhook.failurePolicy` | `Fail` | `Fail` or `Ignore` |
@@ -299,7 +316,8 @@ The plain-manifest install keeps working and will be deprecated in a future
 release. The two installs name their objects differently and Helm cannot adopt
 objects it did not create, so remove the manifest install's operator objects
 (keeping the CRDs and namespace), let Helm adopt the CRDs, and install the
-chart. The steps are in [UPGRADING.md](../../UPGRADING.md#o2-k8s-operator-010--new-chart)
+chart, whose `appVersion` (v2.1.0) serves the adopted `StatusPage` and
+`StatusPageDomain` CRDs; an `image.tag` you set must be v2.1.0 or later. The steps are in [UPGRADING.md](../../UPGRADING.md#o2-k8s-operator-010--new-chart)
 and in the operator's
 [Upgrading guide](https://github.com/openobserve/o2-k8s-operator/blob/main/docs/guides/upgrading.md#moving-from-the-manifests-to-helm).
 
@@ -346,6 +364,8 @@ helm lint --strict charts/o2-k8s-operator -f charts/o2-k8s-operator/values-produ
 helm unittest charts/o2-k8s-operator       # helm-unittest v1.0.3, as in CI
 charts/o2-k8s-operator/scripts/sync-crds_test.sh
 charts/o2-k8s-operator/scripts/docs_test.sh
+charts/o2-k8s-operator/scripts/crd-validation_test.sh
+charts/o2-k8s-operator/scripts/reuse-values_test.sh   # helm upgrade --reuse-values from 0.1.x
 charts/o2-k8s-operator/scripts/webhook-cert_test.sh   # needs openssl
 ```
 

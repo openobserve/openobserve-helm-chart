@@ -38,8 +38,9 @@ rbac:
   secretsClusterWide: true
   # -- With secretsClusterWide false: namespaces whose Secrets the operator reads. Each gets a Role and RoleBinding
   # <fullname>-secrets granting get on Secrets. List every namespace holding a Config, and every namespace whose
-  # resources name a Secret there (Synthetic auth.secretRef, OncallTeam emailFrom, tokenSecretRef), including those
-  # using a Config shared through allowedNamespaces. A read elsewhere fails with a forbidden error.
+  # resources name a Secret there (Synthetic auth.secretRef, OncallTeam emailFrom, StatusPage passwordSecretRef,
+  # tokenSecretRef), including those using a Config shared through allowedNamespaces. A read elsewhere fails with a
+  # forbidden error.
   secretNamespaces: []
   # -- Bind create and update on Secrets (<fullname>-secrets-write; cluster-wide, or per secretNamespaces like the read
   # grant). Off by default (least privilege). Kinds that store a token in a Secret they create and own need it: FleetToken
@@ -126,6 +127,10 @@ config:
     oncallOwnershipRule: 1
     # -- INCIDENTINTEGRATION_CONTROLLER_CONCURRENCY
     incidentIntegration: 1
+    # -- STATUSPAGE_CONTROLLER_CONCURRENCY
+    statusPage: 1
+    # -- STATUSPAGEDOMAIN_CONTROLLER_CONCURRENCY
+    statusPageDomain: 1
   # Request rate to each OpenObserve endpoint, shared by every controller and webhook.
   rateLimit:
     # -- O2_RATE_LIMIT_RPS: requests per second.
@@ -149,7 +154,7 @@ config:
   # -- PROMRULE_RECONCILE_INTERVAL_SECONDS: how often each PrometheusRuleBinding resyncs.
   promruleReconcileIntervalSeconds: 60
   # -- RESYNC_INTERVAL_SECONDS: drift correction. Every synced alert, template, destination, function, pipeline,
-  # dashboard, folder, saved view, composite alert, SLO, synthetic and Enterprise kind is written to OpenObserve again this often
+  # dashboard, folder, saved view, composite alert, SLO, synthetic, status page and Enterprise kind is written to OpenObserve again this often
   # (a stream only when a setting differs), undoing changes made outside Kubernetes.
   # 0 turns it off. Each write costs one or two API calls per object.
   resyncIntervalSeconds: 600

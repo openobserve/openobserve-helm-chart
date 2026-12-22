@@ -428,7 +428,16 @@ against `<release>-o2-k8s-operator`), so remove the old operator objects but
 that kind. Do not use `deploy.sh --uninstall` or `kubectl delete -f install.yaml`:
 both delete the CRDs.
 
+`StatusPage` and `StatusPageDomain` need operator v2.1.0 or later. From chart
+0.2.0 the loop below also adopts their CRDs, and the chart installs its
+`appVersion`, v2.1.0, which serves them. An older release has no webhook
+handler or controller for either kind: with `webhook.failurePolicy: Fail` every
+create and update of them is refused, and nothing reconciles them. So when you
+set `image.tag` (for example to the release the old Deployment runs, which the
+first command prints, when that is newer), use v2.1.0 or later; never an older one.
+
 ```bash
+kubectl -n o2operator get deployment openobserve-operator -o jsonpath='{.spec.template.spec.containers[*].image}{"\n"}'
 kubectl -n o2operator get configmap openobserve-operator-config -o yaml   # note your settings
 kubectl delete validatingwebhookconfiguration openobserve-validating-webhook
 kubectl -n o2operator delete deployment openobserve-operator
@@ -448,7 +457,7 @@ for kind in alertcalibrationconfigs alerts alerttemplates anomalyalerts composit
   destinations downtimes fleetconfigs fleets fleetsettings fleettokens folders functions incidentintegrations \
   ingestiontokens oncallownershiprules oncallroutingconfigs oncallteams openobservegroups openobserveroles \
   openobserveserviceaccounts orgsettings pipelines prometheusrulebindings regexpatterns savedviews slos \
-  streampatternassociations streams synthetics; do
+  statuspagedomains statuspages streampatternassociations streams synthetics; do
   crd="crd/${kind}.openobserve.ai"
   owner=$(kubectl get "$crd" -o jsonpath='{.metadata.annotations.meta\.helm\.sh/release-namespace}/{.metadata.annotations.meta\.helm\.sh/release-name}' 2>/dev/null) || continue
   if [ "$owner" != / ] && [ "$owner" != o2operator/o2-k8s-operator ]; then
@@ -469,8 +478,8 @@ Map the old ConfigMap keys to values: `O2_ALLOWED_ENDPOINTS` →
 `config.allowInsecureEndpoints`, `O2_PROMRULE_CROSS_NAMESPACE_BINDINGS` →
 `config.promruleCrossNamespaceBindings`; the full table is in the
 [chart README](charts/o2-k8s-operator/README.md#values). The loop adopts only
-the chart's 32 CRDs; a CRD that another Helm release owns is reported and left
-alone, and `helm install` then stops with an ownership error until you decide
+the chart's CRDs (34 as of chart 0.2.0); a CRD that another Helm release owns is
+reported and left alone, and `helm install` then stops with an ownership error until you decide
 which release keeps it. Existing custom resources and the objects they created
 in OpenObserve are untouched; nothing reconciles between deleting the old
 Deployment and the new one starting.
@@ -517,6 +526,39 @@ network policies.
   install.
 - **`kubectl get functions -o wide`** no longer shows the `Dependencies`
   column, which could not display a count.
+
+### o2-k8s-operator 0.2.0 — `StatusPage` and `StatusPageDomain`
+
+- **These kinds need operator v2.1.0 or later, the chart's new `appVersion`.**
+  The chart adds their CRDs, RBAC and webhook entries, and a release that
+  leaves `image.tag` and `image.digest` empty moves to v2.1.0 with the chart.
+  `--reuse-values` keeps a previously set `image.tag` or `image.digest`, and a
+  digest wins over the tag, so a release pinned to an older operator stays on
+  it. That operator has no webhook handler or controller for either kind: with
+  `webhook.failurePolicy: Fail` every create and update of them is refused;
+  with `Ignore`, or the webhook off, they are admitted unchecked and never
+  synced. Move the pin in the same `helm upgrade` that brings the CRDs, before
+  applying either kind:
+
+  ```bash
+  helm upgrade o2-k8s-operator openobserve/o2-k8s-operator -n o2operator --reuse-values \
+    --set image.tag=v2.1.0 --set-string image.digest=
+  ```
+
+  The command clears a stored digest. To keep pinning by digest, replace
+  `--set-string image.digest=` with `--set image.digest=sha256:...`, the
+  digest of the v2.1.0 (or later) release you verified; to follow the chart's
+  `appVersion` instead, use `--set-string image.tag=`. Use a later release if
+  you run one; the install notes warn while the tag is older than v2.1.0 and
+  no digest is set. Moving a manifest install to the chart (0.1.0 above)
+  installs v2.1.0 by default.
+- **Worker counts for the new controllers.** `config.concurrency.statusPage`
+  and `config.concurrency.statusPageDomain` default to 1. After
+  `--reuse-values` from 0.1.x they are absent and give 1, as does `null`. A
+  `STATUSPAGE_CONTROLLER_CONCURRENCY` or
+  `STATUSPAGEDOMAIN_CONTROLLER_CONCURRENCY` entry in `config.extraEnv`, as
+  chart 0.1.x took them, still works and overrides the matching
+  `config.concurrency` key.
 
 ## Application upgrades
 

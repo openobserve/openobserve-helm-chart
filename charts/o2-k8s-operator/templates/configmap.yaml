@@ -1,26 +1,35 @@
 {{- define "o2-k8s-operator.configData" -}}
 {{- with .Values.config -}}
-ALERT_CONTROLLER_CONCURRENCY: {{ .concurrency.alert | quote }}
-TEMPLATE_CONTROLLER_CONCURRENCY: {{ .concurrency.template | quote }}
-DESTINATION_CONTROLLER_CONCURRENCY: {{ .concurrency.destination | quote }}
-PIPELINE_CONTROLLER_CONCURRENCY: {{ .concurrency.pipeline | quote }}
-FUNCTION_CONTROLLER_CONCURRENCY: {{ .concurrency.function | quote }}
-CONFIG_CONTROLLER_CONCURRENCY: {{ .concurrency.config | quote }}
-DASHBOARD_CONTROLLER_CONCURRENCY: {{ .concurrency.dashboard | quote }}
-PROMRULE_CONTROLLER_CONCURRENCY: {{ .concurrency.promrule | quote }}
-FOLDER_CONTROLLER_CONCURRENCY: {{ .concurrency.folder | quote }}
-STREAM_CONTROLLER_CONCURRENCY: {{ .concurrency.stream | quote }}
-SAVEDVIEW_CONTROLLER_CONCURRENCY: {{ .concurrency.savedView | quote }}
-COMPOSITEALERT_CONTROLLER_CONCURRENCY: {{ .concurrency.compositeAlert | quote }}
-SLO_CONTROLLER_CONCURRENCY: {{ .concurrency.slo | quote }}
-SYNTHETIC_CONTROLLER_CONCURRENCY: {{ .concurrency.synthetic | quote }}
-ANOMALYALERT_CONTROLLER_CONCURRENCY: {{ .concurrency.anomalyAlert | quote }}
-DOWNTIME_CONTROLLER_CONCURRENCY: {{ .concurrency.downtime | quote }}
-REGEXPATTERN_CONTROLLER_CONCURRENCY: {{ .concurrency.regexPattern | quote }}
-STREAMPATTERNASSOCIATION_CONTROLLER_CONCURRENCY: {{ .concurrency.streamPatternAssociation | quote }}
-ONCALLTEAM_CONTROLLER_CONCURRENCY: {{ .concurrency.oncallTeam | quote }}
-ONCALLOWNERSHIPRULE_CONTROLLER_CONCURRENCY: {{ .concurrency.oncallOwnershipRule | quote }}
-INCIDENTINTEGRATION_CONTROLLER_CONCURRENCY: {{ .concurrency.incidentIntegration | quote }}
+{{- $c := .concurrency | default dict -}}
+{{- $extra := .extraEnv | default dict -}}
+ALERT_CONTROLLER_CONCURRENCY: {{ $c.alert | default 1 | int64 | toString | quote }}
+TEMPLATE_CONTROLLER_CONCURRENCY: {{ $c.template | default 1 | int64 | toString | quote }}
+DESTINATION_CONTROLLER_CONCURRENCY: {{ $c.destination | default 1 | int64 | toString | quote }}
+PIPELINE_CONTROLLER_CONCURRENCY: {{ $c.pipeline | default 1 | int64 | toString | quote }}
+FUNCTION_CONTROLLER_CONCURRENCY: {{ $c.function | default 1 | int64 | toString | quote }}
+CONFIG_CONTROLLER_CONCURRENCY: {{ $c.config | default 1 | int64 | toString | quote }}
+DASHBOARD_CONTROLLER_CONCURRENCY: {{ $c.dashboard | default 1 | int64 | toString | quote }}
+PROMRULE_CONTROLLER_CONCURRENCY: {{ $c.promrule | default 1 | int64 | toString | quote }}
+FOLDER_CONTROLLER_CONCURRENCY: {{ $c.folder | default 1 | int64 | toString | quote }}
+STREAM_CONTROLLER_CONCURRENCY: {{ $c.stream | default 1 | int64 | toString | quote }}
+SAVEDVIEW_CONTROLLER_CONCURRENCY: {{ $c.savedView | default 1 | int64 | toString | quote }}
+COMPOSITEALERT_CONTROLLER_CONCURRENCY: {{ $c.compositeAlert | default 1 | int64 | toString | quote }}
+SLO_CONTROLLER_CONCURRENCY: {{ $c.slo | default 1 | int64 | toString | quote }}
+SYNTHETIC_CONTROLLER_CONCURRENCY: {{ $c.synthetic | default 1 | int64 | toString | quote }}
+ANOMALYALERT_CONTROLLER_CONCURRENCY: {{ $c.anomalyAlert | default 1 | int64 | toString | quote }}
+DOWNTIME_CONTROLLER_CONCURRENCY: {{ $c.downtime | default 1 | int64 | toString | quote }}
+REGEXPATTERN_CONTROLLER_CONCURRENCY: {{ $c.regexPattern | default 1 | int64 | toString | quote }}
+STREAMPATTERNASSOCIATION_CONTROLLER_CONCURRENCY: {{ $c.streamPatternAssociation | default 1 | int64 | toString | quote }}
+ONCALLTEAM_CONTROLLER_CONCURRENCY: {{ $c.oncallTeam | default 1 | int64 | toString | quote }}
+ONCALLOWNERSHIPRULE_CONTROLLER_CONCURRENCY: {{ $c.oncallOwnershipRule | default 1 | int64 | toString | quote }}
+INCIDENTINTEGRATION_CONTROLLER_CONCURRENCY: {{ $c.incidentIntegration | default 1 | int64 | toString | quote }}
+{{- /* An extraEnv entry for these two overrides the concurrency value, so it is written once, from extraEnv. */}}
+{{- if not (hasKey $extra "STATUSPAGE_CONTROLLER_CONCURRENCY") }}
+STATUSPAGE_CONTROLLER_CONCURRENCY: {{ $c.statusPage | default 1 | int64 | toString | quote }}
+{{- end }}
+{{- if not (hasKey $extra "STATUSPAGEDOMAIN_CONTROLLER_CONCURRENCY") }}
+STATUSPAGEDOMAIN_CONTROLLER_CONCURRENCY: {{ $c.statusPageDomain | default 1 | int64 | toString | quote }}
+{{- end }}
 O2_RATE_LIMIT_RPS: {{ .rateLimit.rps | quote }}
 O2_RATE_LIMIT_BURST: {{ .rateLimit.burst | quote }}
 O2_HTTP_TIMEOUT: {{ .http.timeout | quote }}

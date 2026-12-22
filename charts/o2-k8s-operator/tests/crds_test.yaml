@@ -62,6 +62,12 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: install
+  - it: renders the Config CRD refusing an endpoint with a user name or password, which belong in the Secret
+    template: templates/crds/o2configs.yaml
+    asserts:
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.endpoint.pattern
+          value: '^https?://[^/?#@]+([/?#].*)?$'
   - it: renders the Folder CRD with immutable type and org
     template: templates/crds/o2folders.yaml
     asserts:
@@ -209,6 +215,167 @@ tests:
           path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.tokenSecretRef
       - notExists:
           path: spec.versions[0].schema.openAPIV3Schema.properties.status.properties.token
+  - it: renders the StatusPage CRD as a draft by default with the password only from a Secret
+    template: templates/crds/o2statuspages.yaml
+    asserts:
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.visibility.enum
+          value: [draft, public, password]
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.visibility.default
+          value: draft
+      - exists:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.passwordSecretRef
+      - notExists:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.password
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.components.maxItems
+          value: 100
+  - it: renders the StatusPage CRD requiring a password Secret exactly when the visibility is password
+    template: templates/crds/o2statuspages.yaml
+    asserts:
+      - contains:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.x-kubernetes-validations
+          content:
+            rule: "(has(self.visibility) && self.visibility == 'password') == has(self.passwordSecretRef)"
+            message: spec.passwordSecretRef is required when visibility is password, and only then
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.passwordSecretRef.properties.name.minLength
+          value: 1
+  - it: renders the StatusPageDomain CRD with an immutable domain and exactly one page reference
+    template: templates/crds/o2statuspagedomains.yaml
+    asserts:
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.domain.x-kubernetes-validations[0].rule
+          value: self == oldSelf
+      - contains:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.x-kubernetes-validations
+          content:
+            rule: has(self.statusPageRef) != has(self.statusPageId)
+            message: set exactly one of spec.statusPageRef and spec.statusPageId
+  - it: renders the StatusPageDomain CRD with page targets that cannot change or switch between ref and ID
+    template: templates/crds/o2statuspagedomains.yaml
+    asserts:
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.statusPageRef.x-kubernetes-validations[0].rule
+          value: self == oldSelf
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.statusPageId.x-kubernetes-validations[0].rule
+          value: self == oldSelf
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.org.x-kubernetes-validations[0].rule
+          value: self == oldSelf
+      - contains:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.x-kubernetes-validations
+          content:
+            rule: has(self.statusPageRef) == has(oldSelf.statusPageRef)
+            message: spec.statusPageRef cannot be added or removed; a claim cannot move, so create a new StatusPageDomain
+      - contains:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.x-kubernetes-validations
+          content:
+            rule: has(self.statusPageId) == has(oldSelf.statusPageId)
+            message: spec.statusPageId cannot be added or removed; a claim cannot move, so create a new StatusPageDomain
+      - contains:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.x-kubernetes-validations
+          content:
+            rule: has(self.org) == has(oldSelf.org)
+            message: spec.org cannot be added or removed; create a new StatusPageDomain instead
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.status.properties.endpoint.type
+          value: string
+  - it: renders the StatusPage CRD with an organization that cannot change and the server it was synced to
+    template: templates/crds/o2statuspages.yaml
+    asserts:
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.org.x-kubernetes-validations[0].rule
+          value: self == oldSelf
+      - contains:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.x-kubernetes-validations
+          content:
+            rule: has(self.org) == has(oldSelf.org)
+            message: spec.org cannot be added or removed; create a new StatusPage instead
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.status.properties.endpoint.type
+          value: string
+  - it: renders the Synthetic CRD without a status endpoint, which status pages do not need
+    template: templates/crds/o2synthetics.yaml
+    asserts:
+      - notExists:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.status.properties.endpoint
+  - it: renders the StatusPage CRD refusing two components with the same name, which identifies a component
+    template: templates/crds/o2statuspages.yaml
+    asserts:
+      - contains:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.components.x-kubernetes-validations
+          content:
+            rule: self.all(c, self.exists_one(d, d.name == c.name))
+            message: component names must be unique; a component keeps its server ID and history by name
+  - it: renders the StatusPage CRD refusing Synthetic references that are not resource names
+    template: templates/crds/o2statuspages.yaml
+    asserts:
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.components.items.properties.syntheticRefs.items.pattern
+          value: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$'
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.components.items.properties.syntheticRefs.items.minLength
+          value: 1
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.components.items.properties.syntheticRefs.items.maxLength
+          value: 253
+  - it: renders the StatusPageDomain CRD refusing empty page references, which could never be corrected
+    template: templates/crds/o2statuspagedomains.yaml
+    asserts:
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.statusPageRef.minLength
+          value: 1
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.statusPageId.minLength
+          value: 1
+  - it: renders the StatusPageDomain CRD refusing a page ID with any whitespace, Unicode or control character, or . or ..
+    template: templates/crds/o2statuspagedomains.yaml
+    asserts:
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.statusPageId.pattern
+          value: '^([!-\-/-~]|[!-\-/-~][!-~]|\.[!-\-/-~]|[!-~]{3,})$'
+  - it: renders the StatusPage CRD refusing a synthetic ID with any whitespace, Unicode or control character, or . or ..
+    template: templates/crds/o2statuspages.yaml
+    asserts:
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.components.items.properties.syntheticIds.items.pattern
+          value: '^([!-\-/-~]|[!-\-/-~][!-~]|\.[!-\-/-~]|[!-~]{3,})$'
+  - it: renders the StatusPage CRD capping each component's Synthetic references and IDs at 100
+    template: templates/crds/o2statuspages.yaml
+    asserts:
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.components.items.properties.syntheticRefs.maxItems
+          value: 100
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.components.items.properties.syntheticIds.maxItems
+          value: 100
+  - it: renders the StatusPage CRD bounding the logo and favicon to 256 KiB of standard base64
+    template: templates/crds/o2statuspages.yaml
+    asserts:
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.branding.properties.logoImage.maxLength
+          value: 349528
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.branding.properties.logoImage.pattern
+          value: '^[A-Za-z0-9+/]*={0,2}$'
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.branding.properties.faviconImage.maxLength
+          value: 349528
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.branding.properties.faviconImage.pattern
+          value: '^[A-Za-z0-9+/]*={0,2}$'
+  - it: renders the StatusPageDomain CRD checking the hostname grammar before the domain becomes immutable
+    template: templates/crds/o2statuspagedomains.yaml
+    asserts:
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.domain.pattern
+          value: '^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\.)+[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$'
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.domain.maxLength
+          value: 253
   - it: names o2alertcalibrationconfigs.yaml AlertCalibrationConfig (alertcalibrationconfigs.openobserve.ai)
     template: templates/crds/o2alertcalibrationconfigs.yaml
     asserts:
@@ -902,6 +1069,54 @@ tests:
       - equal:
           path: spec.names.singular
           value: slo
+      - equal:
+          path: spec.scope
+          value: Namespaced
+  - it: names o2statuspagedomains.yaml StatusPageDomain (statuspagedomains.openobserve.ai)
+    template: templates/crds/o2statuspagedomains.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: statuspagedomains.openobserve.ai
+      - equal:
+          path: spec.group
+          value: openobserve.ai
+      - equal:
+          path: spec.names.kind
+          value: StatusPageDomain
+      - equal:
+          path: spec.names.listKind
+          value: StatusPageDomainList
+      - equal:
+          path: spec.names.plural
+          value: statuspagedomains
+      - equal:
+          path: spec.names.singular
+          value: statuspagedomain
+      - equal:
+          path: spec.scope
+          value: Namespaced
+  - it: names o2statuspages.yaml StatusPage (statuspages.openobserve.ai)
+    template: templates/crds/o2statuspages.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: statuspages.openobserve.ai
+      - equal:
+          path: spec.group
+          value: openobserve.ai
+      - equal:
+          path: spec.names.kind
+          value: StatusPage
+      - equal:
+          path: spec.names.listKind
+          value: StatusPageList
+      - equal:
+          path: spec.names.plural
+          value: statuspages
+      - equal:
+          path: spec.names.singular
+          value: statuspage
       - equal:
           path: spec.scope
           value: Namespaced

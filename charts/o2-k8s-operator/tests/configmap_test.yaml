@@ -39,6 +39,8 @@ tests:
             ONCALLTEAM_CONTROLLER_CONCURRENCY: "1"
             ONCALLOWNERSHIPRULE_CONTROLLER_CONCURRENCY: "1"
             INCIDENTINTEGRATION_CONTROLLER_CONCURRENCY: "1"
+            STATUSPAGE_CONTROLLER_CONCURRENCY: "1"
+            STATUSPAGEDOMAIN_CONTROLLER_CONCURRENCY: "1"
             RESYNC_INTERVAL_SECONDS: "600"
       - notExists:
           path: data.O2_ORG_CACHE_TTL
@@ -112,6 +114,8 @@ tests:
       config.concurrency.oncallTeam: 20
       config.concurrency.oncallOwnershipRule: 21
       config.concurrency.incidentIntegration: 22
+      config.concurrency.statusPage: 23
+      config.concurrency.statusPageDomain: 24
     asserts:
       - isSubset:
           path: data
@@ -137,6 +141,83 @@ tests:
             ONCALLTEAM_CONTROLLER_CONCURRENCY: "20"
             ONCALLOWNERSHIPRULE_CONTROLLER_CONCURRENCY: "21"
             INCIDENTINTEGRATION_CONTROLLER_CONCURRENCY: "22"
+            STATUSPAGE_CONTROLLER_CONCURRENCY: "23"
+            STATUSPAGEDOMAIN_CONTROLLER_CONCURRENCY: "24"
+  - it: falls back to one worker for a concurrency setting that is absent, as after --reuse-values from chart 0.1.2
+    set:
+      config.concurrency.statusPage: null
+      config.concurrency.statusPageDomain: null
+      config.concurrency.alert: null
+    asserts:
+      - isSubset:
+          path: data
+          content:
+            STATUSPAGE_CONTROLLER_CONCURRENCY: "1"
+            STATUSPAGEDOMAIN_CONTROLLER_CONCURRENCY: "1"
+            ALERT_CONTROLLER_CONCURRENCY: "1"
+  - it: falls back to one worker for every controller when the whole concurrency map is null
+    set:
+      config.concurrency: null
+    asserts:
+      - isSubset:
+          path: data
+          content:
+            ALERT_CONTROLLER_CONCURRENCY: "1"
+            INCIDENTINTEGRATION_CONTROLLER_CONCURRENCY: "1"
+            STATUSPAGE_CONTROLLER_CONCURRENCY: "1"
+            STATUSPAGEDOMAIN_CONTROLLER_CONCURRENCY: "1"
+  - it: lets an extraEnv status page worker count override the chart default, as kept from chart 0.1.x
+    set:
+      config.extraEnv:
+        STATUSPAGE_CONTROLLER_CONCURRENCY: "3"
+        STATUSPAGEDOMAIN_CONTROLLER_CONCURRENCY: 5
+    asserts:
+      - isSubset:
+          path: data
+          content:
+            STATUSPAGE_CONTROLLER_CONCURRENCY: "3"
+            STATUSPAGEDOMAIN_CONTROLLER_CONCURRENCY: "5"
+  - it: lets an extraEnv status page worker count override an explicit concurrency value
+    set:
+      config.concurrency.statusPage: 2
+      config.concurrency.statusPageDomain: 4
+      config.extraEnv:
+        STATUSPAGE_CONTROLLER_CONCURRENCY: "3"
+    asserts:
+      - isSubset:
+          path: data
+          content:
+            STATUSPAGE_CONTROLLER_CONCURRENCY: "3"
+            STATUSPAGEDOMAIN_CONTROLLER_CONCURRENCY: "4"
+  - it: passes an extraEnv status page worker count through unchanged, as chart 0.1.x did
+    set:
+      config.extraEnv:
+        STATUSPAGE_CONTROLLER_CONCURRENCY: "03"
+    asserts:
+      - isSubset:
+          path: data
+          content:
+            STATUSPAGE_CONTROLLER_CONCURRENCY: "03"
+  - it: writes large worker counts as plain integers, not in scientific notation
+    set:
+      config.concurrency.alert: 1000002
+      config.concurrency.statusPage: 1000000
+      config.concurrency.statusPageDomain: 1000001
+    asserts:
+      - isSubset:
+          path: data
+          content:
+            ALERT_CONTROLLER_CONCURRENCY: "1000002"
+            STATUSPAGE_CONTROLLER_CONCURRENCY: "1000000"
+            STATUSPAGEDOMAIN_CONTROLLER_CONCURRENCY: "1000001"
+  - it: still refuses an older controller's worker count in extraEnv when its concurrency key is absent
+    set:
+      config.concurrency.alert: null
+      config.extraEnv:
+        ALERT_CONTROLLER_CONCURRENCY: "3"
+    asserts:
+      - failedTemplate:
+          errorMessage: config.extraEnv.ALERT_CONTROLLER_CONCURRENCY is set by the chart; use the matching config.* value instead
   - it: maps allowAnyEndpoint alone to O2_ALLOW_ANY_ENDPOINT
     set:
       config.allowAnyEndpoint: true

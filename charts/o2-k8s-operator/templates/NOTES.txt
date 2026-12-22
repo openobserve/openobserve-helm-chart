@@ -5,6 +5,19 @@ Check it is running:
 
   kubectl -n {{ .Release.Namespace }} rollout status deployment/{{ $fullname }}
   kubectl -n {{ .Release.Namespace }} logs deployment/{{ $fullname }}
+{{- $tag := default .Chart.AppVersion .Values.image.tag }}
+{{- /* Only major and minor decide the threshold; semverCompare fails on a patch number beyond 64 bits. */}}
+{{- if and (not .Values.image.digest) (regexMatch "^v?[0-9]{1,9}\\.[0-9]{1,9}\\.[0-9]+$" $tag) (semverCompare "<2.1.0" (regexReplaceAll "^v?([0-9]+)\\.([0-9]+)\\..*$" $tag "${1}.${2}.0")) }}
+
+WARNING: operator {{ $tag }} has no StatusPage or StatusPageDomain webhook or controller; they need v2.1.0 or later.
+{{- if not .Values.webhook.enabled }}
+With the webhook off, either kind is admitted unchecked and never synced.
+{{- else if eq .Values.webhook.failurePolicy "Ignore" }}
+With webhook.failurePolicy Ignore, either kind is admitted unchecked and never synced.
+{{- else }}
+With webhook.failurePolicy Fail, creating or updating either kind is refused.
+{{- end }}
+{{- end }}
 {{- if include "o2-k8s-operator.noEndpointAllowed" . }}
 
 WARNING: no OpenObserve endpoint is allowed (config.allowedEndpoints is empty).
@@ -60,7 +73,8 @@ Hardening: the operator can read Secrets in every namespace (rbac.secretsCluster
 
 WARNING: rbac.secretsClusterWide is false and rbac.secretNamespaces is empty, so the operator
 cannot read any credentials Secret. List in rbac.secretNamespaces the namespaces that hold Configs, and those
-whose resources name a Secret of their own (Synthetic auth.secretRef, OncallTeam emailFrom, tokenSecretRef).
+whose resources name a Secret of their own (Synthetic auth.secretRef, OncallTeam emailFrom, StatusPage passwordSecretRef,
+tokenSecretRef).
 {{- end }}
 {{- $orgKinds := .Values.config.orgKinds }}
 {{- if and (or (has "all" $orgKinds) (has "FleetToken" $orgKinds)) (not .Values.config.orgKindsObserveOnly) (not .Values.rbac.secretsWrite) }}

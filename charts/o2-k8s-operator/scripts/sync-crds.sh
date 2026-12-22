@@ -13,7 +13,7 @@ set -euo pipefail
 src="${1:?usage: $0 <operator-checkout-dir|tag>}"
 chart="$(cd "$(dirname "$0")/.." && pwd)"
 out="${OUT:-${chart}/templates/crds}"
-files=(o2alerts o2alerttemplates o2configs o2dashboards o2destinations o2folders o2functions o2pipelines o2prometheusrulebindings o2savedviews o2streams o2compositealerts o2slos o2synthetics o2anomalyalerts o2downtimes o2regexpatterns o2streampatternassociations o2oncallteams o2oncallownershiprules o2incidentintegrations)
+files=(o2alerts o2alerttemplates o2configs o2dashboards o2destinations o2folders o2functions o2pipelines o2prometheusrulebindings o2savedviews o2streams o2compositealerts o2slos o2synthetics o2anomalyalerts o2downtimes o2regexpatterns o2streampatternassociations o2oncallteams o2oncallownershiprules o2incidentintegrations o2statuspages o2statuspagedomains)
 files+=(o2ingestiontokens o2openobserveserviceaccounts o2openobserveroles o2openobservegroups)
 
 files+=(o2orgsettings o2alertcalibrationconfigs o2fleetsettings o2oncallroutingconfigs o2fleetconfigs o2fleets o2fleettokens)
