@@ -429,18 +429,15 @@ that kind. Do not use `deploy.sh --uninstall` or `kubectl delete -f install.yaml
 both delete the CRDs.
 
 `StatusPage` and `StatusPageDomain` need operator v2.1.0 or later. From chart
-0.2.0 the loop below also adopts their CRDs, but the chart installs its
-`appVersion` (v2.0.1) unless `image.tag` is set, and that release has no webhook
+0.2.0 the loop below also adopts their CRDs, and the chart installs its
+`appVersion`, v2.1.0, which serves them. An older release has no webhook
 handler or controller for either kind: with `webhook.failurePolicy: Fail` every
-create and update of them is refused, and nothing reconciles them. The block
-therefore sets `tag` first and installs that release, so the operator Helm starts
-is v2.1.0 or later before any of these resources is applied or reconciled again.
-Keep `tag` at v2.1.0, or set it to the release the old Deployment runs (the first
-command prints it) when that is newer; never set an older one.
+create and update of them is refused, and nothing reconciles them. So when you
+set `image.tag` (for example to the release the old Deployment runs, which the
+first command prints, when that is newer), use v2.1.0 or later; never an older one.
 
 ```bash
 kubectl -n o2operator get deployment openobserve-operator -o jsonpath='{.spec.template.spec.containers[*].image}{"\n"}'
-tag=v2.1.0   # v2.1.0 or later: the release the old Deployment runs when it is newer
 kubectl -n o2operator get configmap openobserve-operator-config -o yaml   # note your settings
 kubectl delete validatingwebhookconfiguration openobserve-validating-webhook
 kubectl -n o2operator delete deployment openobserve-operator
@@ -473,7 +470,6 @@ for kind in alertcalibrationconfigs alerts alerttemplates anomalyalerts composit
 done
 
 helm install o2-k8s-operator openobserve/o2-k8s-operator --namespace o2operator \
-  --set "image.tag=${tag}" \
   --set 'config.allowedEndpoints={https://openobserve.example.com}'
 ```
 
@@ -533,26 +529,29 @@ network policies.
 
 ### o2-k8s-operator 0.2.0 — `StatusPage` and `StatusPageDomain`
 
-- **These kinds need operator v2.1.0 or later.** The chart adds their CRDs,
-  RBAC and webhook entries, but its `appVersion` stays v2.0.1, which has no
-  webhook handler or controller for either kind. With
+- **These kinds need operator v2.1.0 or later, the chart's new `appVersion`.**
+  The chart adds their CRDs, RBAC and webhook entries, and a release that
+  leaves `image.tag` and `image.digest` empty moves to v2.1.0 with the chart.
+  `--reuse-values` keeps a previously set `image.tag` or `image.digest`, and a
+  digest wins over the tag, so a release pinned to an older operator stays on
+  it. That operator has no webhook handler or controller for either kind: with
   `webhook.failurePolicy: Fail` every create and update of them is refused;
   with `Ignore`, or the webhook off, they are admitted unchecked and never
-  synced. Upgrade the operator in the same `helm upgrade` that brings the
-  CRDs, before applying either kind:
+  synced. Move the pin in the same `helm upgrade` that brings the CRDs, before
+  applying either kind:
 
   ```bash
   helm upgrade o2-k8s-operator openobserve/o2-k8s-operator -n o2operator --reuse-values \
     --set image.tag=v2.1.0 --set-string image.digest=
   ```
 
-  `--reuse-values` keeps a stored `image.digest`, and a digest wins over the
-  tag, so the command clears it. To keep pinning by digest, replace
+  The command clears a stored digest. To keep pinning by digest, replace
   `--set-string image.digest=` with `--set image.digest=sha256:...`, the
-  digest of the v2.1.0 (or later) release you verified. Use a later release
-  if you run one; the install notes warn while the tag is older than v2.1.0
-  and no digest is set. Moving a manifest install to the chart (0.1.0 above)
-  installs v2.1.0 the same way.
+  digest of the v2.1.0 (or later) release you verified; to follow the chart's
+  `appVersion` instead, use `--set-string image.tag=`. Use a later release if
+  you run one; the install notes warn while the tag is older than v2.1.0 and
+  no digest is set. Moving a manifest install to the chart (0.1.0 above)
+  installs v2.1.0 by default.
 - **Worker counts for the new controllers.** `config.concurrency.statusPage`
   and `config.concurrency.statusPageDomain` default to 1. After
   `--reuse-values` from 0.1.x they are absent and give 1, as does `null`. A

@@ -24,14 +24,15 @@ until `config.orgKinds` or `config.identityKinds` enables them.
 The chart version is the chart's own semver and moves independently of the
 operator release it installs (`appVersion`).
 
-`StatusPage` and `StatusPageDomain` need operator v2.1.0 or later. The chart
-renders their CRDs, RBAC and webhook entries whatever the image, and an older
-operator has neither a webhook handler nor a controller for them: with
-`webhook.failurePolicy: Fail` every create and update of either kind is
-refused, and with `Ignore` or the webhook off they are admitted unchecked and
-never synced. Set `image.tag` to v2.1.0 or later before using them, and clear
-or replace a pinned `image.digest`, which wins over the tag; the install notes
-warn while the tag is older.
+`StatusPage` and `StatusPageDomain` need operator v2.1.0 or later, which is
+the chart's `appVersion`. The chart renders their CRDs, RBAC and webhook
+entries whatever the image, and an older operator has neither a webhook handler
+nor a controller for them: with `webhook.failurePolicy: Fail` every create and
+update of either kind is refused, and with `Ignore` or the webhook off they are
+admitted unchecked and never synced. A pinned `image.tag` must be v2.1.0 or
+later, and a pinned `image.digest`, which wins over the tag, must be such a
+release's; `helm upgrade --reuse-values` keeps both. The install notes warn
+while the tag is older.
 
 ## Install
 
@@ -315,8 +316,8 @@ The plain-manifest install keeps working and will be deprecated in a future
 release. The two installs name their objects differently and Helm cannot adopt
 objects it did not create, so remove the manifest install's operator objects
 (keeping the CRDs and namespace), let Helm adopt the CRDs, and install the
-chart with `image.tag` v2.1.0 or later, which the adopted `StatusPage` and
-`StatusPageDomain` CRDs need. The steps are in [UPGRADING.md](../../UPGRADING.md#o2-k8s-operator-010--new-chart)
+chart, whose `appVersion` (v2.1.0) serves the adopted `StatusPage` and
+`StatusPageDomain` CRDs; an `image.tag` you set must be v2.1.0 or later. The steps are in [UPGRADING.md](../../UPGRADING.md#o2-k8s-operator-010--new-chart)
 and in the operator's
 [Upgrading guide](https://github.com/openobserve/o2-k8s-operator/blob/main/docs/guides/upgrading.md#moving-from-the-manifests-to-helm).
 

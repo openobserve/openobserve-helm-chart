@@ -70,8 +70,8 @@ at_least() {
   [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && [[ "$(printf '%s\n' "$minimum" "$version" | sort -V | head -n 1)" == "$minimum" ]]
 }
 
-# A digest pinned before the upgrade, as values-production.yaml advises; --reuse-values keeps it.
-stored="--set image.digest=sha256:$(printf 'a%.0s' {1..64})"
+# An older tag and digest pinned before the upgrade, as values-production.yaml advises; --reuse-values keeps them.
+stored="--set image.tag=v2.0.2 --set image.digest=sha256:$(printf 'a%.0s' {1..64})"
 
 # rendered_image PREAMBLE COMMAND: the operator image COMMAND (a documented helm install or upgrade of
 # openobserve/o2-k8s-operator) installs from this chart after running PREAMBLE, or nothing if it does not render.
@@ -91,7 +91,7 @@ rendered_image() {
 migration="$(awk '/^\*\*Moving an existing/{f=1} f&&/^```bash/{g=1;next} g&&/^```/{exit} g{print}' "$upgrading")"
 grep -q '^  statuspagedomains statuspages ' <<< "$migration" || fail "UPGRADING.md migration no longer adopts the StatusPage CRDs"
 install="$(awk '/^helm install /{f=1} f{print} f&&!/\\$/{exit}' <<< "$migration")"
-image="$(rendered_image "$(grep '^tag=' <<< "$migration" || true)" "$install")"
+image="$(rendered_image "" "$install")"
 at_least "$image" || fail "UPGRADING.md migration installs ${image:-nothing}, but adopted StatusPage CRDs need v${minimum} or later"
 grep -q 'need operator v2.1.0 or later' <<< "$(awk '/^### o2-k8s-operator 0.1.0/{f=1;next} f&&/^### /{exit} f' "$upgrading")" ||
   fail "UPGRADING.md migration does not state which operator release StatusPage and StatusPageDomain need"

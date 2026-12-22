@@ -31,9 +31,6 @@ tests:
   - it: prints no hardening hint or warning with values-production.yaml
     values:
       - ../values-production.yaml
-    # The operator release warning follows appVersion, not these values.
-    set:
-      image.tag: v2.1.0
     asserts:
       - notMatchRegexRaw:
           pattern: (Hardening|WARNING)
@@ -169,10 +166,16 @@ tests:
           pattern: "(?m)^With the webhook off, either kind is admitted unchecked and never synced\\.$"
       - notMatchRegexRaw:
           pattern: refused
-  - it: warns about the chart's default appVersion, which is older than v2.1.0
+  - it: does not warn about the chart's default appVersion, which serves both kinds
+    asserts:
+      - notMatchRegexRaw:
+          pattern: StatusPageDomain webhook
+  - it: warns about an appVersion older than v2.1.0 when no tag is set
+    chart:
+      appVersion: v2.0.2
     asserts:
       - matchRegexRaw:
-          pattern: "(?m)^WARNING: operator v2\\.0\\.[0-9]+ has no StatusPage or StatusPageDomain webhook"
+          pattern: "(?m)^WARNING: operator v2\\.0\\.2 has no StatusPage or StatusPageDomain webhook"
   - it: does not warn about status pages once the operator is v2.1.0 or later
     set:
       image.tag: v2.1.0
@@ -192,7 +195,9 @@ tests:
     asserts:
       - notMatchRegexRaw:
           pattern: StatusPageDomain webhook
-  - it: does not infer a release when a digest overrides the default appVersion
+  - it: does not infer a release when a digest overrides an older appVersion
+    chart:
+      appVersion: v2.0.2
     set:
       image.digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
     asserts:
