@@ -1,0 +1,12 @@
+suite: GeoLite2 checksum URLs in the ConfigMap
+templates:
+  - templates/configmap.yaml
+tests:
+  - it: compares each database with its own checksum
+    asserts:
+      - equal:
+          path: data.ZO_MMDB_GEOLITE_CITYDB_SHA256_URL
+          value: "https://geoip.zinclabs.dev/GeoLite2-City.sha256"
+      - equal:
+          path: data.ZO_MMDB_GEOLITE_ASNDB_SHA256_URL
+          value: "https://geoip.zinclabs.dev/GeoLite2-ASN.sha256"
