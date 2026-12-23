@@ -964,6 +964,28 @@ affinity:
   o2ai: {}
   openfga: {}
 
+# Pod topology spread constraints per component, rendered as-is into the pod spec.
+# Example, one pod per zone that blocks scheduling instead of stacking pods in one zone:
+#   ingester:
+#     - maxSkew: 1
+#       minDomains: 3
+#       topologyKey: topology.kubernetes.io/zone
+#       whenUnsatisfiable: DoNotSchedule
+#       labelSelector:
+#         matchLabels:
+#           app.kubernetes.io/name: openobserve
+#           role: ingester
+topologySpreadConstraints:
+  ingester: []
+  querier: []
+  scheduler: []
+  alertquerier: []
+  compactor: []
+  router: []
+  reportserver: []
+  o2ai: []
+  dex: []
+
 nats:
   enabled: true # if true then nats will be deployed as part of openobserve
   externalUrl: "my_custom_host.com:4222" # if enabled is false then this is required
