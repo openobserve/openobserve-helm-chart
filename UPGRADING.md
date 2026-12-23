@@ -430,7 +430,7 @@ both delete the CRDs.
 
 `StatusPage` and `StatusPageDomain` need operator v2.1.0 or later. From chart
 0.2.0 the loop below also adopts their CRDs, and the chart installs its
-`appVersion`, v2.1.0, which serves them. An older release has no webhook
+`appVersion` (v2.2.0 from chart 0.3.0), which serves them. An older release has no webhook
 handler or controller for either kind: with `webhook.failurePolicy: Fail` every
 create and update of them is refused, and nothing reconciles them. So when you
 set `image.tag` (for example to the release the old Deployment runs, which the
@@ -471,14 +471,20 @@ done
 
 helm install o2-k8s-operator openobserve/o2-k8s-operator --namespace o2operator \
   --set 'config.allowedEndpoints={https://openobserve.example.com}'
+kubectl -n o2operator rollout status deployment -l app.kubernetes.io/instance=o2-k8s-operator,app.kubernetes.io/part-of=o2-k8s-operator --timeout=5m
 ```
+
+Apply or change resources only after the rollout: until a pod is ready, the
+webhook Service has no endpoint and every create and update is refused. The
+selector names the release, so it finds the Deployment whatever `nameOverride`
+or `fullnameOverride` is.
 
 Map the old ConfigMap keys to values: `O2_ALLOWED_ENDPOINTS` →
 `config.allowedEndpoints` (a list), `O2_ALLOW_INSECURE_ENDPOINTS` →
 `config.allowInsecureEndpoints`, `O2_PROMRULE_CROSS_NAMESPACE_BINDINGS` →
 `config.promruleCrossNamespaceBindings`; the full table is in the
 [chart README](charts/o2-k8s-operator/README.md#values). The loop adopts only
-the chart's CRDs (34 as of chart 0.2.0); a CRD that another Helm release owns is
+the chart's CRDs (34 as of chart 0.3.0); a CRD that another Helm release owns is
 reported and left alone, and `helm install` then stops with an ownership error until you decide
 which release keeps it. Existing custom resources and the objects they created
 in OpenObserve are untouched; nothing reconciles between deleting the old
@@ -537,12 +543,14 @@ network policies.
   it. That operator has no webhook handler or controller for either kind: with
   `webhook.failurePolicy: Fail` every create and update of them is refused;
   with `Ignore`, or the webhook off, they are admitted unchecked and never
-  synced. Move the pin in the same `helm upgrade` that brings the CRDs, before
-  applying either kind:
+  synced. Move the pin in the same `helm upgrade` that brings the CRDs, and
+  wait for the rollout before applying either kind: until it ends, old pods
+  still answer the webhook Service and refuse them.
 
   ```bash
   helm upgrade o2-k8s-operator openobserve/o2-k8s-operator -n o2operator --reuse-values \
     --set image.tag=v2.1.0 --set-string image.digest=
+  kubectl -n o2operator rollout status deployment -l app.kubernetes.io/instance=o2-k8s-operator,app.kubernetes.io/part-of=o2-k8s-operator --timeout=5m
   ```
 
   The command clears a stored digest. To keep pinning by digest, replace
@@ -551,7 +559,8 @@ network policies.
   `appVersion` instead, use `--set-string image.tag=`. Use a later release if
   you run one; the install notes warn while the tag is older than v2.1.0 and
   no digest is set. Moving a manifest install to the chart (0.1.0 above)
-  installs v2.1.0 by default.
+  installed v2.1.0 by default with chart 0.2.0; it installs the chart's
+  `appVersion`.
 - **Worker counts for the new controllers.** `config.concurrency.statusPage`
   and `config.concurrency.statusPageDomain` default to 1. After
   `--reuse-values` from 0.1.x they are absent and give 1, as does `null`. A
@@ -559,6 +568,40 @@ network policies.
   `STATUSPAGEDOMAIN_CONTROLLER_CONCURRENCY` entry in `config.extraEnv`, as
   chart 0.1.x took them, still works and overrides the matching
   `config.concurrency` key.
+
+### o2-k8s-operator 0.3.0 — operator v2.2.0, reference patterns
+
+- **The delete rule and the other fixes need operator v2.2.0 or later, the
+  chart's new `appVersion`.** A release that leaves `image.tag` and
+  `image.digest` empty moves to v2.2.0 with the chart. As for 0.2.0,
+  `--reuse-values` keeps a pinned `image.tag` or `image.digest`, so move the
+  pin in the same upgrade that brings the CRDs, and wait for the rollout before
+  applying resources, so none reaches an old pod through the webhook Service:
+
+  ```bash
+  helm upgrade o2-k8s-operator openobserve/o2-k8s-operator -n o2operator --reuse-values \
+    --set image.tag=v2.2.0 --set-string image.digest=
+  kubectl -n o2operator rollout status deployment -l app.kubernetes.io/instance=o2-k8s-operator,app.kubernetes.io/part-of=o2-k8s-operator --timeout=5m
+  ```
+
+  To keep pinning by digest, or to follow the chart's `appVersion`, change the
+  `image.digest` or `image.tag` flag as described for 0.2.0.
+- **References must be names the API server can hold.** `configRef.name` on
+  `StatusPage`, `StatusPageDomain` and `Destination`, and
+  `passwordSecretRef.name` and `.key` on `StatusPage`, must be a DNS subdomain
+  name and a Secret key of at most 253 characters, even with the webhook off.
+  An empty `passwordSecretRef.key` still means `password`. No real `Config`
+  or Secret could match another value, so only an object that never synced
+  is affected; its next update is refused until the reference is corrected.
+- **Deletes wait for a delete that can run.** A resource deleted while its
+  `Config` is not ready or its credentials Secret cannot be read stays in
+  `Terminating` until the delete succeeds, instead of leaving its object in
+  OpenObserve. Remove the finalizer by hand only to leave the object there.
+- **Worker counts have a maximum.** Each `config.concurrency` key now refuses
+  a value above 9007199254740991 (2^53 - 1). Helm reads a values file as
+  float64, so a larger count given there rendered as another number
+  (9007199254740993 as 9007199254740992); `--set` kept it exact. Either way
+  the upgrade now fails with a schema error until the value is lowered.
 
 ## Application upgrades
 

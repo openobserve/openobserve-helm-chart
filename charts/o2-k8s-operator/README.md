@@ -24,8 +24,8 @@ until `config.orgKinds` or `config.identityKinds` enables them.
 The chart version is the chart's own semver and moves independently of the
 operator release it installs (`appVersion`).
 
-`StatusPage` and `StatusPageDomain` need operator v2.1.0 or later, which is
-the chart's `appVersion`. The chart renders their CRDs, RBAC and webhook
+`StatusPage` and `StatusPageDomain` need operator v2.1.0 or later, and the
+chart's `appVersion` is v2.2.0. The chart renders their CRDs, RBAC and webhook
 entries whatever the image, and an older operator has neither a webhook handler
 nor a controller for them: with `webhook.failurePolicy: Fail` every create and
 update of either kind is refused, and with `Ignore` or the webhook off they are
@@ -68,11 +68,16 @@ name that does not start with a letter gets the prefix `o2-` (release `ops.eu`:
 helm repo update
 helm upgrade o2-k8s-operator openobserve/o2-k8s-operator \
   --namespace o2operator --reuse-values
+kubectl -n o2operator rollout status deployment -l app.kubernetes.io/instance=o2-k8s-operator,app.kubernetes.io/part-of=o2-k8s-operator --timeout=5m
 ```
 
 - The image defaults to the chart's `appVersion`, so upgrading the chart
   upgrades the operator. See [UPGRADING.md](../../UPGRADING.md) for chart
   versions that need manual steps.
+- Wait for `kubectl rollout status` before applying a kind or field the new
+  release adds: until the rollout ends, old pods still answer the webhook
+  Service and refuse or ignore it. The selector names the release, so it
+  finds the Deployment whatever `nameOverride` or `fullnameOverride` is.
 - A change to any `config.*` value rolls the pods: the pod template carries a
   checksum of the ConfigMap, because the operator reads its settings only at
   start.
@@ -267,7 +272,7 @@ that no Secret access is bound cluster-wide.
 | `config.orgKindsObserveOnly` | `false` | `O2_ORG_KINDS_OBSERVE_ONLY`: force Observe mode on every org kind (the singletons only read, the fleet kinds write nothing) |
 | `config.maxResponseBytes` | `67108864` | `O2_MAX_RESPONSE_BYTES`; must be set (`null` is refused) |
 | `config.logLevel` | `info` | `O2OPERATOR_LOG_LEVEL`: `error`, `info`, `debug`, `debug2` or an integer |
-| `config.concurrency.{alert,template,destination,pipeline,function,config,dashboard,promrule,folder,stream,savedView,compositeAlert,slo,synthetic,anomalyAlert,downtime,regexPattern,streamPatternAssociation,oncallTeam,oncallOwnershipRule,incidentIntegration,statusPage,statusPageDomain}` | `1` | `*_CONTROLLER_CONCURRENCY`; an absent or `null` key, such as a new one after `helm upgrade --reuse-values`, also gives `1`. `--reuse-values` keeps a stored count even when `--set` gives `null`, so reset one with `1`. A `config.extraEnv` entry `STATUSPAGE_CONTROLLER_CONCURRENCY` or `STATUSPAGEDOMAIN_CONTROLLER_CONCURRENCY` overrides `statusPage` or `statusPageDomain` |
+| `config.concurrency.{alert,template,destination,pipeline,function,config,dashboard,promrule,folder,stream,savedView,compositeAlert,slo,synthetic,anomalyAlert,downtime,regexPattern,streamPatternAssociation,oncallTeam,oncallOwnershipRule,incidentIntegration,statusPage,statusPageDomain}` | `1` | `*_CONTROLLER_CONCURRENCY`, from 1 to 9007199254740991 (2^53 - 1, the largest integer a values file, which Helm reads as float64, holds exactly; `--set` keeps integers, but the bound is the same for both); an absent or `null` key, such as a new one after `helm upgrade --reuse-values`, also gives `1`. `--reuse-values` keeps a stored count even when `--set` gives `null`, so reset one with `1`. A `config.extraEnv` entry `STATUSPAGE_CONTROLLER_CONCURRENCY` or `STATUSPAGEDOMAIN_CONTROLLER_CONCURRENCY` overrides `statusPage` or `statusPageDomain` |
 | `config.rateLimit.rps` | `10` | `O2_RATE_LIMIT_RPS`, per OpenObserve endpoint |
 | `config.rateLimit.burst` | `20` | `O2_RATE_LIMIT_BURST` |
 | `config.http.timeout` | `30s` | `O2_HTTP_TIMEOUT` |
@@ -316,7 +321,7 @@ The plain-manifest install keeps working and will be deprecated in a future
 release. The two installs name their objects differently and Helm cannot adopt
 objects it did not create, so remove the manifest install's operator objects
 (keeping the CRDs and namespace), let Helm adopt the CRDs, and install the
-chart, whose `appVersion` (v2.1.0) serves the adopted `StatusPage` and
+chart, whose `appVersion` (v2.2.0) serves the adopted `StatusPage` and
 `StatusPageDomain` CRDs; an `image.tag` you set must be v2.1.0 or later. The steps are in [UPGRADING.md](../../UPGRADING.md#o2-k8s-operator-010--new-chart)
 and in the operator's
 [Upgrading guide](https://github.com/openobserve/o2-k8s-operator/blob/main/docs/guides/upgrading.md#moving-from-the-manifests-to-helm).
@@ -328,7 +333,7 @@ source of truth) and are copied into `templates/crds/` by
 `scripts/sync-crds.sh`, which needs [yq](https://github.com/mikefarah/yq) v4:
 
 ```bash
-charts/o2-k8s-operator/scripts/sync-crds.sh v2.1.0             # a released operator tag, fetched from GitHub
+charts/o2-k8s-operator/scripts/sync-crds.sh v2.2.0             # a released operator tag, fetched from GitHub
 charts/o2-k8s-operator/scripts/sync-crds.sh ../o2-k8s-operator # an operator checkout
 ```
 
@@ -339,9 +344,9 @@ that it did not generate.
 
 For each new operator release:
 
-1. Set `appVersion` in `Chart.yaml` to the operator tag (for example `"v2.1.0"`),
+1. Set `appVersion` in `Chart.yaml` to the operator tag (for example `"v2.2.0"`),
    only once that release's image is public: `docker manifest inspect
-   ghcr.io/openobserve/o2-k8s-operator:v2.1.0` must succeed without logging in.
+   ghcr.io/openobserve/o2-k8s-operator:v2.2.0` must succeed without logging in.
 2. Run `scripts/sync-crds.sh <tag>` and review the CRD diff.
 3. Mirror any change to the operator's `manifests/02-rbac.yaml`,
    `manifests/04-webhook.yaml`, `manifests/02-configmap.yaml` (new settings) or

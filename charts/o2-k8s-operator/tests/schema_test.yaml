@@ -59,6 +59,91 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "at '/config/concurrency/statusPageDomain'"
+  # A values file is read as float64, so 2^53 is the first count it may not hold exactly; --set keeps int64.
+  - it: rejects a worker count one above the largest safe integer for every controller
+    set:
+      config.concurrency.alert: 9007199254740992
+      config.concurrency.template: 9007199254740992
+      config.concurrency.destination: 9007199254740992
+      config.concurrency.pipeline: 9007199254740992
+      config.concurrency.function: 9007199254740992
+      config.concurrency.config: 9007199254740992
+      config.concurrency.dashboard: 9007199254740992
+      config.concurrency.promrule: 9007199254740992
+      config.concurrency.folder: 9007199254740992
+      config.concurrency.stream: 9007199254740992
+      config.concurrency.savedView: 9007199254740992
+      config.concurrency.compositeAlert: 9007199254740992
+      config.concurrency.slo: 9007199254740992
+      config.concurrency.synthetic: 9007199254740992
+      config.concurrency.anomalyAlert: 9007199254740992
+      config.concurrency.downtime: 9007199254740992
+      config.concurrency.regexPattern: 9007199254740992
+      config.concurrency.streamPatternAssociation: 9007199254740992
+      config.concurrency.oncallTeam: 9007199254740992
+      config.concurrency.oncallOwnershipRule: 9007199254740992
+      config.concurrency.incidentIntegration: 9007199254740992
+      config.concurrency.statusPage: 9007199254740992
+      config.concurrency.statusPageDomain: 9007199254740992
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/concurrency/alert'"
+      - failedTemplate:
+          errorPattern: "at '/config/concurrency/template'"
+      - failedTemplate:
+          errorPattern: "at '/config/concurrency/destination'"
+      - failedTemplate:
+          errorPattern: "at '/config/concurrency/pipeline'"
+      - failedTemplate:
+          errorPattern: "at '/config/concurrency/function'"
+      - failedTemplate:
+          errorPattern: "at '/config/concurrency/config'"
+      - failedTemplate:
+          errorPattern: "at '/config/concurrency/dashboard'"
+      - failedTemplate:
+          errorPattern: "at '/config/concurrency/promrule'"
+      - failedTemplate:
+          errorPattern: "at '/config/concurrency/folder'"
+      - failedTemplate:
+          errorPattern: "at '/config/concurrency/stream'"
+      - failedTemplate:
+          errorPattern: "at '/config/concurrency/savedView'"
+      - failedTemplate:
+          errorPattern: "at '/config/concurrency/compositeAlert'"
+      - failedTemplate:
+          errorPattern: "at '/config/concurrency/slo'"
+      - failedTemplate:
+          errorPattern: "at '/config/concurrency/synthetic'"
+      - failedTemplate:
+          errorPattern: "at '/config/concurrency/anomalyAlert'"
+      - failedTemplate:
+          errorPattern: "at '/config/concurrency/downtime'"
+      - failedTemplate:
+          errorPattern: "at '/config/concurrency/regexPattern'"
+      - failedTemplate:
+          errorPattern: "at '/config/concurrency/streamPatternAssociation'"
+      - failedTemplate:
+          errorPattern: "at '/config/concurrency/oncallTeam'"
+      - failedTemplate:
+          errorPattern: "at '/config/concurrency/oncallOwnershipRule'"
+      - failedTemplate:
+          errorPattern: "at '/config/concurrency/incidentIntegration'"
+      - failedTemplate:
+          errorPattern: "at '/config/concurrency/statusPage'"
+      - failedTemplate:
+          errorPattern: "at '/config/concurrency/statusPageDomain'"
+  - it: rejects a worker count that would round down to the largest
+    set:
+      config.concurrency.statusPageDomain: 9007199254740993
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/concurrency/statusPageDomain'"
+  - it: rejects a worker count above the int64 range for an older controller too
+    set:
+      config.concurrency.alert: 9223372036854775808
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/concurrency/alert'"
   - it: rejects a negative resync interval
     set:
       config.resyncIntervalSeconds: -1
