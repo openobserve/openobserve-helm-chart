@@ -15,12 +15,11 @@ fail() {
   failures=$((failures + 1))
 }
 
-# admits FILE FIELD VALUE: whether the string schema at spec.FIELD (a dotted path below spec, where [] is a list's
-# items) accepts VALUE by minLength, maxLength and pattern.
-admits() {
+# schema_path FIELD: the yq path of the schema at spec.FIELD, a dotted path below spec where [] is a list's items.
+schema_path() {
   local path=".spec.versions[0].schema.openAPIV3Schema.properties.spec"
   local part
-  IFS=. read -ra parts <<< "$2"
+  IFS=. read -ra parts <<< "$1"
   for part in "${parts[@]}"; do
     if [[ "$part" == *"[]" ]]; then
       path="${path}.properties.${part%\[\]}.items"
@@ -28,15 +27,28 @@ admits() {
       path="${path}.properties.${part}"
     fi
   done
-  V="$3" yq -e "${path}"' as $s | ($s | has("type")) as $known |
-    strenv(V) as $v | ($v | split("") | length) as $n |
-    [$known, (($s.minLength // 0) <= $n), (($s.maxLength // 1000000) >= $n), ($v | test($s.pattern // ""))] | all' "$1" > /dev/null 2>&1
+  echo "$path"
 }
 
-# check FILE FIELD refused|admitted VALUE...
+# typed FILE FIELD TYPE: records a failure unless the schema at spec.FIELD has exactly the type TYPE.
+typed() {
+  if ! T="$3" yq -e "$(schema_path "$2")"'.type == strenv(T)' "$1" > /dev/null 2>&1; then
+    fail "$(basename "$1") spec.$2 is not of type $3"
+    return 1
+  fi
+}
+
+# admits FILE FIELD VALUE: whether the schema at spec.FIELD accepts VALUE by minLength, maxLength and pattern.
+admits() {
+  V="$3" yq -e "$(schema_path "$2")"' as $s | strenv(V) as $v | ($v | split("") | length) as $n |
+    [(($s.minLength // 0) <= $n), (($s.maxLength // 1000000) >= $n), ($v | test($s.pattern // ""))] | all' "$1" > /dev/null 2>&1
+}
+
+# check FILE FIELD refused|admitted VALUE...: the bounds only mean something for a string, so the type is checked first.
 check() {
   local file="$1" field="$2" want="$3"
   shift 3
+  typed "$file" "$field" string || return 0
   for v in "$@"; do
     if admits "$file" "$field" "$v"; then
       [[ "$want" == admitted ]] || fail "$(basename "$file") spec.${field} \"${v}\" is admitted by the schema"
@@ -75,6 +87,32 @@ check "$pages" "components[].syntheticRefs[]" admitted "api-a" "a" "api.checks.v
 check "$domains" domain refused "BAD." "status.example.com." "Status.example.com" "localhost" "a..com" "-x.example.com" \
   "x-.example.com" "o2e2e_1.example.com" "$long_label" "$long_name" " status.example.com"
 check "$domains" domain admitted "status.example.com" "x.y" "o2e2e-20261222-ab12.o2e2e.invalid" "a-b.example.co.uk"
+
+# References and server IDs are strings; an integer or object type would admit values no Config, Secret or check has.
+for field in statusPageRef statusPageId domain configRef.name configRef.namespace; do
+  typed "$domains" "$field" string || true
+done
+for field in "components[].syntheticIds[]" "components[].syntheticRefs[]" configRef.name configRef.namespace \
+  passwordSecretRef.name passwordSecretRef.key; do
+  typed "$pages" "$field" string || true
+done
+
+# A Config or Secret name is a DNS subdomain name and a Secret key a ConfigMap key, as the API server requires of them.
+names_refused=("" "BAD_NAME" "a/b" "-a" "a-" "Config" "a..b" "$(printf 'a%.0s' {1..254})")
+names_admitted=("o2-config" "a" "o2.config" "1x" "$(printf 'a%.0s' {1..253})")
+for file in "$domains" "$pages"; do
+  check "$file" configRef.name refused "${names_refused[@]}"
+  check "$file" configRef.name admitted "${names_admitted[@]}"
+done
+check "$pages" passwordSecretRef.name refused "${names_refused[@]}"
+check "$pages" passwordSecretRef.name admitted "${names_admitted[@]}"
+check "$pages" passwordSecretRef.key refused "foo/bar" "a b" "." ".." "$(printf 'a%.0s' {1..254})"
+# Chart 0.2.0 admitted an empty key and operator v2.1.0 reads it as password, so it stays valid.
+check "$pages" passwordSecretRef.key admitted "" "password" "PASS_word-1.txt" ".password" "$(printf 'a%.0s' {1..253})"
+destinations="${work}/destinations.yaml"
+helm template t "$chart" --show-only templates/crds/o2destinations.yaml > "$destinations"
+check "$destinations" configRef.name refused "${names_refused[@]}"
+check "$destinations" configRef.name admitted "${names_admitted[@]}"
 
 configs="${work}/configs.yaml"
 helm template t "$chart" --show-only templates/crds/o2configs.yaml > "$configs"

@@ -210,6 +210,18 @@ tests:
             ALERT_CONTROLLER_CONCURRENCY: "1000002"
             STATUSPAGE_CONTROLLER_CONCURRENCY: "1000000"
             STATUSPAGEDOMAIN_CONTROLLER_CONCURRENCY: "1000001"
+  - it: writes the largest worker count the schema allows exactly, without rounding
+    set:
+      config.concurrency.alert: 9007199254740991
+      config.concurrency.statusPage: 9007199254740991
+      config.concurrency.statusPageDomain: 9007199254740990
+    asserts:
+      - isSubset:
+          path: data
+          content:
+            ALERT_CONTROLLER_CONCURRENCY: "9007199254740991"
+            STATUSPAGE_CONTROLLER_CONCURRENCY: "9007199254740991"
+            STATUSPAGEDOMAIN_CONTROLLER_CONCURRENCY: "9007199254740990"
   - it: still refuses an older controller's worker count in extraEnv when its concurrency key is absent
     set:
       config.concurrency.alert: null

@@ -83,7 +83,7 @@ config:
   maxResponseBytes: 67108864
   # -- O2OPERATOR_LOG_LEVEL: error, info, debug, debug2, or an integer verbosity.
   logLevel: info
-  # Reconcile workers per controller.
+  # Reconcile workers per controller, each from 1 to 2^53 - 1: Helm reads a values file as float64, which is inexact above.
   concurrency:
     # -- ALERT_CONTROLLER_CONCURRENCY
     alert: 1
