@@ -430,7 +430,7 @@ both delete the CRDs.
 
 `StatusPage` and `StatusPageDomain` need operator v2.1.0 or later. From chart
 0.2.0 the loop below also adopts their CRDs, and the chart installs its
-`appVersion` (v2.2.0 from chart 0.3.0), which serves them. An older release has no webhook
+`appVersion` (v2.3.0 from chart 0.4.0), which serves them. An older release has no webhook
 handler or controller for either kind: with `webhook.failurePolicy: Fail` every
 create and update of them is refused, and nothing reconciles them. So when you
 set `image.tag` (for example to the release the old Deployment runs, which the
@@ -484,7 +484,7 @@ Map the old ConfigMap keys to values: `O2_ALLOWED_ENDPOINTS` →
 `config.allowInsecureEndpoints`, `O2_PROMRULE_CROSS_NAMESPACE_BINDINGS` →
 `config.promruleCrossNamespaceBindings`; the full table is in the
 [chart README](charts/o2-k8s-operator/README.md#values). The loop adopts only
-the chart's CRDs (34 as of chart 0.3.0); a CRD that another Helm release owns is
+the chart's CRDs (34 as of chart 0.4.0); a CRD that another Helm release owns is
 reported and left alone, and `helm install` then stops with an ownership error until you decide
 which release keeps it. Existing custom resources and the objects they created
 in OpenObserve are untouched; nothing reconciles between deleting the old
@@ -602,6 +602,48 @@ network policies.
   float64, so a larger count given there rendered as another number
   (9007199254740993 as 9007199254740992); `--set` kept it exact. Either way
   the upgrade now fails with a schema error until the value is lowered.
+
+### o2-k8s-operator 0.4.0 — operator v2.3.0, Destination `headersFrom`
+
+- **Destinations with `headersFrom` need operator v2.3.0 or later, the
+  chart's new `appVersion`, and this chart's `Destination` CRD.** An older CRD
+  prunes the field, and an older operator ignores it; either way the
+  destination is written without those headers and nothing reports it. A release that leaves
+  `image.tag` and `image.digest` empty moves to v2.3.0 with the chart. As for
+  0.2.0, `--reuse-values` keeps a pinned `image.tag` or `image.digest`, so move
+  the pin in the same upgrade that brings the CRDs, and wait for the rollout
+  before applying a `Destination` with `headersFrom`:
+
+  ```bash
+  helm upgrade o2-k8s-operator openobserve/o2-k8s-operator -n o2operator --reuse-values \
+    --set image.tag=v2.3.0 --set-string image.digest=
+  kubectl -n o2operator rollout status deployment -l app.kubernetes.io/instance=o2-k8s-operator,app.kubernetes.io/part-of=o2-k8s-operator --timeout=5m
+  ```
+
+  To keep pinning by digest, or to follow the chart's `appVersion`, change the
+  `image.digest` or `image.tag` flag as described for 0.2.0. With
+  `crds.install=false`, apply the operator's v2.3.0 CRDs yourself first.
+- **The Secret must carry the label `openobserve.ai/destination-headers=true`.**
+  `spec.headersFrom` lists `{name, valueFrom: {name, key}}` for `http`
+  destinations, at most 64, and each Secret must be in the destination's
+  namespace. The operator reads it by name and uses it only with that label,
+  so a Secret made for something else, such as a `Config`'s credentials, is
+  never sent as a header. A missing or unlabelled Secret, a missing key, or an
+  empty, non-UTF-8, control-character or over-8-KiB value gives `Ready=False`
+  reason `SecretError` and nothing is sent. Label the Secret before applying
+  the `Destination`:
+
+  ```bash
+  kubectl -n team-a label secret webhook-alert-headers openobserve.ai/destination-headers=true
+  ```
+- **Secret access.** With `rbac.secretsClusterWide=false`, list each namespace
+  that holds a `Destination` with `headersFrom` in `rbac.secretNamespaces`;
+  otherwise the read is forbidden and the destination stays `Ready=False`. No
+  new RBAC rule is needed: the operator only `get`s Secrets, as before.
+- **Destinations without `headersFrom` are unchanged.** Rolling back to chart
+  0.3.0 or operator v2.2.0 drops `headersFrom` again, so the next write of such
+  a destination sends it without those headers; remove `headersFrom` and set
+  the headers another way first.
 
 ## Application upgrades
 

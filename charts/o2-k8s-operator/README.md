@@ -25,7 +25,7 @@ The chart version is the chart's own semver and moves independently of the
 operator release it installs (`appVersion`).
 
 `StatusPage` and `StatusPageDomain` need operator v2.1.0 or later, and the
-chart's `appVersion` is v2.2.0. The chart renders their CRDs, RBAC and webhook
+chart's `appVersion` is v2.3.0. The chart renders their CRDs, RBAC and webhook
 entries whatever the image, and an older operator has neither a webhook handler
 nor a controller for them: with `webhook.failurePolicy: Fail` every create and
 update of either kind is refused, and with `Ignore` or the webhook off they are
@@ -33,6 +33,14 @@ admitted unchecked and never synced. A pinned `image.tag` must be v2.1.0 or
 later, and a pinned `image.digest`, which wins over the tag, must be such a
 release's; `helm upgrade --reuse-values` keeps both. The install notes warn
 while the tag is older.
+
+`Destination` `headersFrom` needs operator v2.3.0 or later: it reads header
+values from Secrets, and an older operator ignores the field and writes the
+destination without those headers. Each Secret it names must be in the
+destination's namespace and carry the label
+`openobserve.ai/destination-headers=true`; the operator sends no other Secret
+as a header. See
+[UPGRADING.md](../../UPGRADING.md#o2-k8s-operator-040--operator-v230-destination-headersfrom).
 
 ## Install
 
@@ -176,7 +184,7 @@ The operator reads Secrets in two places, so `rbac.secretNamespaces` must list b
 | Namespace | Secrets read there |
 |---|---|
 | each namespace that holds a `Config` | the `Config`'s credentials Secret and `caBundleSecretRef` |
-| each namespace whose resources name a Secret of their own, including namespaces that use a `Config` shared through `allowedNamespaces` | `Synthetic` `auth.secretRef` (and the Secrets its cookies and variables name), `OncallTeam` `emailFrom`, `StatusPage` `passwordSecretRef`, and the `tokenSecretRef` of `IngestionToken`, `OpenObserveServiceAccount`, `IncidentIntegration` and `FleetToken` |
+| each namespace whose resources name a Secret of their own, including namespaces that use a `Config` shared through `allowedNamespaces` | `Synthetic` `auth.secretRef` (and the Secrets its cookies and variables name), `OncallTeam` `emailFrom`, `StatusPage` `passwordSecretRef`, `Destination` `headersFrom` (only Secrets labelled `openobserve.ai/destination-headers=true`), and the `tokenSecretRef` of `IngestionToken`, `OpenObserveServiceAccount`, `IncidentIntegration` and `FleetToken` |
 
 Writing Secrets is off by default (least privilege). The kinds that store a
 token in a Secret they create and own need it:
@@ -233,8 +241,9 @@ helm upgrade o2-k8s-operator openobserve/o2-k8s-operator -n o2operator --reuse-v
 ```
 
 A `Config` in a namespace that is not listed, or a resource that names a Secret
-in such a namespace (for example a `Synthetic`, or a `StatusPage` with a
-`passwordSecretRef`, using a `Config` shared through `allowedNamespaces`), goes
+in such a namespace (for example a `Synthetic`, a `StatusPage` with a
+`passwordSecretRef`, or a `Destination` with `headersFrom`, using a `Config`
+shared through `allowedNamespaces`), goes
 `Ready=False` with a `forbidden` error; add the namespace and upgrade. The plain-manifest install
 reaches the same state with a RoleBinding per namespace in place of the
 cluster-wide binding; see
@@ -321,7 +330,7 @@ The plain-manifest install keeps working and will be deprecated in a future
 release. The two installs name their objects differently and Helm cannot adopt
 objects it did not create, so remove the manifest install's operator objects
 (keeping the CRDs and namespace), let Helm adopt the CRDs, and install the
-chart, whose `appVersion` (v2.2.0) serves the adopted `StatusPage` and
+chart, whose `appVersion` (v2.3.0) serves the adopted `StatusPage` and
 `StatusPageDomain` CRDs; an `image.tag` you set must be v2.1.0 or later. The steps are in [UPGRADING.md](../../UPGRADING.md#o2-k8s-operator-010--new-chart)
 and in the operator's
 [Upgrading guide](https://github.com/openobserve/o2-k8s-operator/blob/main/docs/guides/upgrading.md#moving-from-the-manifests-to-helm).
@@ -333,7 +342,7 @@ source of truth) and are copied into `templates/crds/` by
 `scripts/sync-crds.sh`, which needs [yq](https://github.com/mikefarah/yq) v4:
 
 ```bash
-charts/o2-k8s-operator/scripts/sync-crds.sh v2.2.0             # a released operator tag, fetched from GitHub
+charts/o2-k8s-operator/scripts/sync-crds.sh v2.3.0             # a released operator tag, fetched from GitHub
 charts/o2-k8s-operator/scripts/sync-crds.sh ../o2-k8s-operator # an operator checkout
 ```
 
@@ -344,9 +353,9 @@ that it did not generate.
 
 For each new operator release:
 
-1. Set `appVersion` in `Chart.yaml` to the operator tag (for example `"v2.2.0"`),
+1. Set `appVersion` in `Chart.yaml` to the operator tag (for example `"v2.3.0"`),
    only once that release's image is public: `docker manifest inspect
-   ghcr.io/openobserve/o2-k8s-operator:v2.2.0` must succeed without logging in.
+   ghcr.io/openobserve/o2-k8s-operator:v2.3.0` must succeed without logging in.
 2. Run `scripts/sync-crds.sh <tag>` and review the CRD diff.
 3. Mirror any change to the operator's `manifests/02-rbac.yaml`,
    `manifests/04-webhook.yaml`, `manifests/02-configmap.yaml` (new settings) or

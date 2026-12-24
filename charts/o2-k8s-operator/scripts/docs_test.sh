@@ -50,12 +50,14 @@ done
 
 # Secret-namespace guidance covers namespaces whose resources read their own Secrets, such as users of a shared Config.
 production="${chart}/values-production.yaml"
-for term in allowedNamespaces Synthetic OncallTeam tokenSecretRef "StatusPage passwordSecretRef"; do
+for term in allowedNamespaces Synthetic OncallTeam tokenSecretRef "StatusPage passwordSecretRef" "Destination headersFrom"; do
   grep -q "$term" "$production" || fail "values-production.yaml secretNamespaces guidance omits ${term}"
   grep -q "$term" "${chart}/values.yaml" || fail "values.yaml secretNamespaces guidance omits ${term}"
 done
 grep -q '^| each namespace whose resources name a Secret of their own.*`StatusPage` `passwordSecretRef`' "$readme" ||
   fail "README.md Secret namespace table omits StatusPage passwordSecretRef"
+grep -q '^| each namespace whose resources name a Secret of their own.*`Destination` `headersFrom` (only Secrets labelled `openobserve.ai/destination-headers=true`)' "$readme" ||
+  fail "README.md Secret namespace table omits Destination headersFrom and its label"
 grep -q '^| `rbac.secretNamespaces` | the namespaces that hold `Config`s and those whose resources name a Secret of their own' "$readme" ||
   fail "README.md hardening table lists only the namespaces that hold Configs"
 grep -q 'including namespaces that use a `Config` shared through `allowedNamespaces`' "$readme" ||
@@ -64,6 +66,13 @@ grep -q 'including namespaces that use a `Config` shared through `allowedNamespa
 # The new kinds need an operator release that serves them; the chart renders their CRDs and webhooks for every image.
 grep -q '`StatusPage` and `StatusPageDomain` need operator v2.1.0 or later' "$readme" ||
   fail "README.md does not say which operator release StatusPage and StatusPageDomain need"
+
+# headersFrom needs the release that reads it, and its Secrets the label that lets the operator send them.
+grep -q '`Destination` `headersFrom` needs operator v2.3.0 or later' "$readme" ||
+  fail "README.md does not say which operator release Destination headersFrom needs"
+for file in "$readme" "$upgrading"; do
+  grep -q 'openobserve.ai/destination-headers=true' "$file" || fail "$(basename "$file") does not name the headersFrom Secret label"
+done
 
 # at_least MINIMUM IMAGE: whether IMAGE's tag is release MINIMUM or later; a digest is not a release.
 at_least() {
@@ -247,6 +256,7 @@ upgrade() {
 
 upgrade 0.2.0 2.1.0
 upgrade 0.3.0 2.2.0
+upgrade 0.4.0 2.3.0
 
 # The guard refuses a write before the wait, a wait that does not block and a wait on a name an override changes.
 text="$(notes 0.3.0)"
