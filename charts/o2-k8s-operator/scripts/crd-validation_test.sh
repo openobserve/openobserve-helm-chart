@@ -66,7 +66,7 @@ long_name="$(printf 'a.%.0s' {1..127})com"
 check "$domains" statusPageRef refused "" " " "Public_Status" "page."
 check "$domains" statusPageRef admitted "public-status" "p1"
 # RE2 \s is ASCII only and has no \v, so a pattern of \S alone admits U+00A0, U+2003, U+3000 and a vertical tab.
-nbsp=$'\xc2\xa0' emsp=$'\xe2\x80\x83' ideo=$'\xe3\x80\x80' vt=$'\v' tab=$'\t'
+nbsp=$'\xc2\xa0' emsp=$'\xe2\x80\x83' ideo=$'\xe3\x80\x80' vt=$'\v' tab=$'\t' cr=$'\r' lf=$'\n'
 # An ID of . or .. would point the request at another path of the OpenObserve API.
 check "$domains" statusPageId refused "" "   " " P1" "P1 " "P 1" "$nbsp" "P${emsp}1" "$vt" "P${tab}1" "${ideo}P1" "P1${nbsp}" \
   "." ".."
@@ -113,6 +113,27 @@ destinations="${work}/destinations.yaml"
 helm template t "$chart" --show-only templates/crds/o2destinations.yaml > "$destinations"
 check "$destinations" configRef.name refused "${names_refused[@]}"
 check "$destinations" configRef.name admitted "${names_admitted[@]}"
+
+# headersFrom: a header name is an HTTP token, so no CR, LF, colon or space can split the request it is sent in.
+check "$destinations" "headersFrom[].name" refused "" "X Api" "X-Api:" "Authorization${cr}" "X-Api${lf}Key" "X${tab}Api" \
+  "(a)" "a/b" 'a"b' "a,b" "a;b" "a=b" "@" "Ä" "$nbsp" "$(printf 'a%.0s' {1..257})"
+check "$destinations" "headersFrom[].name" admitted "Authorization" "X-Api-Key" "DD-API-KEY" "a" "!#\$%&'*+.^_|~" \
+  'a`b' "0" "$(printf 'a%.0s' {1..256})"
+check "$destinations" "headersFrom[].valueFrom.name" refused "${names_refused[@]}"
+check "$destinations" "headersFrom[].valueFrom.name" admitted "${names_admitted[@]}"
+# The API server refuses a Secret key that is empty, . or .., or starts with .., so no Secret could hold one.
+check "$destinations" "headersFrom[].valueFrom.key" refused "" "." ".." "..a" "a/b" "a b" "a:b" "$(printf 'a%.0s' {1..254})"
+check "$destinations" "headersFrom[].valueFrom.key" admitted "authorization" "api-key" "API_KEY.1" ".a" "a.." \
+  "$(printf 'a%.0s' {1..253})"
+typed "$destinations" headersFrom array || true
+typed "$destinations" "headersFrom[]" object || true
+typed "$destinations" "headersFrom[].valueFrom" object || true
+# A map list keyed by name lets the API server refuse a repeated name; 64 entries bound the request headers.
+hf="$(schema_path headersFrom)"
+yq -e "${hf}"' | [.maxItems == 64, ."x-kubernetes-list-type" == "map", (."x-kubernetes-list-map-keys" | join(",")) == "name"] | all' \
+  "$destinations" > /dev/null 2>&1 || fail "o2destinations.yaml spec.headersFrom is not a map list keyed by name of at most 64"
+yq -e "${hf}"'.items | [(.required | sort | join(",")) == "name,valueFrom", (.properties.valueFrom.required | sort | join(",")) == "key,name"] | all' \
+  "$destinations" > /dev/null 2>&1 || fail "o2destinations.yaml spec.headersFrom does not require name, valueFrom.name and valueFrom.key"
 
 configs="${work}/configs.yaml"
 helm template t "$chart" --show-only templates/crds/o2configs.yaml > "$configs"
