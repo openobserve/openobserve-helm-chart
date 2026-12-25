@@ -142,6 +142,52 @@ check "$configs" endpoint refused "https://user:pass@openobserve.example.com" "h
 check "$configs" endpoint admitted "https://openobserve.example.com/path" "https://openobserve.example.com" \
   "http://openobserve.openobserve.svc:5080" "https://o2.example.com/api?x=a@b"
 
+# enumerated FILE FIELD refused|admitted VALUE...: whether the enum of the string schema at spec.FIELD lists each VALUE.
+enumerated() {
+  local file="$1" field="$2" want="$3"
+  shift 3
+  typed "$file" "$field" string || return 0
+  for v in "$@"; do
+    if V="$v" yq -e "$(schema_path "$field")"' | [(.enum // [])[] | tostring] | any_c(. == strenv(V))' "$file" > /dev/null 2>&1; then
+      [[ "$want" == admitted ]] || fail "$(basename "$file") spec.${field} \"${v}\" is admitted by the schema"
+    else
+      [[ "$want" == refused ]] || fail "$(basename "$file") spec.${field} \"${v}\" is refused"
+    fi
+  done
+}
+
+# managementPolicy: DryRun on every kind, Observe only on the org singletons, and an omitted policy stays Enforce.
+alerts="${work}/alerts.yaml"
+helm template t "$chart" --show-only templates/crds/o2alerts.yaml > "$alerts"
+orgsettings="${work}/orgsettings.yaml"
+helm template t "$chart" --show-only templates/crds/o2orgsettings.yaml > "$orgsettings"
+enumerated "$alerts" managementPolicy admitted Enforce DryRun
+enumerated "$alerts" managementPolicy refused Observe dryrun DRYRUN Dryrun "" " DryRun" "DryRun " Apply
+enumerated "$orgsettings" managementPolicy admitted Enforce Observe DryRun
+enumerated "$orgsettings" managementPolicy refused dryrun observe "" " Observe" Ignore
+for file in "$alerts" "$orgsettings"; do
+  yq -e '.spec.versions[0].schema.openAPIV3Schema.properties.spec | (.required // []) | any_c(. == "managementPolicy") | not' \
+    "$file" > /dev/null 2>&1 || fail "$(basename "$file") requires spec.managementPolicy, so a manifest without it is refused"
+  yq -e "$(schema_path managementPolicy)"' | (.default // "Enforce") == "Enforce"' "$file" > /dev/null 2>&1 ||
+    fail "$(basename "$file") spec.managementPolicy defaults to something other than Enforce"
+done
+yq -e "$(schema_path managementPolicy)"'.default == "Enforce"' "$orgsettings" > /dev/null 2>&1 ||
+  fail "o2orgsettings.yaml spec.managementPolicy no longer defaults to Enforce"
+
+# status.plannedChanges carries the plan's shape, so a pruned field cannot hide that a value was secret or cut.
+planned='.spec.versions[0].schema.openAPIV3Schema.properties.status.properties.plannedChanges'
+for file in "$alerts" "$orgsettings"; do
+  yq -e "${planned}"' | [.type == "object", (.required | join(",")) == "action",
+    (.properties.action.enum | join(",")) == "Create,Update,NoChange,Unknown",
+    .properties.changes.type == "array", .properties.changes.items.type == "object",
+    (.properties.changes.items.required | join(",")) == "path",
+    ([.properties.changes.items.properties | (.path, .server, .desired) | .type == "string"] | all),
+    .properties.changes.items.properties.secret.type == "boolean", .properties.truncated.type == "boolean",
+    .properties.observedGeneration.type == "integer", .properties.computedAt.format == "date-time",
+    .properties.message.type == "string"] | all' "$file" > /dev/null 2>&1 ||
+    fail "$(basename "$file") status.plannedChanges is missing or not {action, changes[{path, server, desired, secret}], observedGeneration, computedAt, truncated, message}"
+done
+
 if ((failures)); then
   exit 1
 fi
