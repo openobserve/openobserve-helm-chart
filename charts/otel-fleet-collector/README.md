@@ -29,26 +29,13 @@ A release runs **one** of the two. It enrols with one fleet enrollment token, an
 collector in a fleet runs the same configuration, so agents and gateways are two fleets and
 two releases, each with its own token. Enabling both in one release fails at render time.
 
-### Agents and one gateway: the configuration of each fleet
+### Sending agent metrics through one gateway
 
-The chart sets up the two workloads, the gateway's Service and the resources. The pipelines come
-from Fleet management, so each fleet needs its own configuration. In this example the agents send
-their metrics to the gateway and their logs straight to OpenObserve.
+The pipelines come from Fleet management, so the agent fleet and the gateway fleet each need their
+own configuration. Install the gateway first, then the agents (see [Install](#install)).
 
-Install the gateway first, then the agents (see [Install](#install)). Size the gateway for the
-metrics of every node, with a memory limit above the configuration's `memory_limiter`:
-
-```yaml
-agent: { enabled: false }
-gateway:
-  enabled: true
-  replicas: 1
-  resources:
-    requests: { cpu: 200m, memory: 512Mi }
-    limits: { memory: 1536Mi }
-```
-
-Configuration of the **gateway fleet**:
+Configuration of the **gateway fleet**. Give the gateway a memory limit (`gateway.resources`) above
+`limit_mib`:
 
 ```yaml
 receivers:
@@ -73,82 +60,30 @@ service:
       exporters: [otlphttp/openobserve]
 ```
 
-Configuration of the **agent fleet**:
+In the configuration of the **agent fleet**, add the gateway as an exporter and use it in the
+metrics pipeline. The rest stays as it is; see
+[Kubernetes metadata on pod logs](#kubernetes-metadata-on-pod-logs) for the receivers.
 
 ```yaml
-receivers:
-  hostmetrics:
-    root_path: /hostfs
-    collection_interval: 30s
-    scrapers: { cpu: {}, memory: {}, load: {}, disk: {}, filesystem: {}, network: {} }
-  kubeletstats:
-    auth_type: serviceAccount
-    endpoint: "https://${env:K8S_NODE_IP}:10250"
-    insecure_skip_verify: true
-    collection_interval: 30s
-  filelog:
-    include: [/var/log/pods/*/*/*.log]
-    exclude: [/var/log/pods/openobserve-collector_*/*/*.log]
-    start_at: end
-    include_file_path: true
-    operators:
-      - type: container
-processors:
-  memory_limiter: { check_interval: 1s, limit_mib: 512, spike_limit_mib: 128 }
-  resource/node:
-    attributes:
-      - { key: k8s.node.name, value: "${env:K8S_NODE_NAME}", action: upsert }
 exporters:
   # The gateway's Service: <gateway release>.<namespace>.svc
   otlphttp/gateway:
     endpoint: "http://otel-fleet-collector-gateway.openobserve-collector.svc:4318"
-  otlphttp/openobserve:
-    endpoint: "${env:O2_ENDPOINT}"
-    headers:
-      Authorization: "${env:O2_TOKEN}"
-    sending_queue:
-      batch: {}
 service:
   pipelines:
     metrics:
-      receivers: [hostmetrics, kubeletstats]
-      processors: [memory_limiter, resource/node]
       exporters: [otlphttp/gateway]
-    logs:
-      receivers: [filelog]
-      processors: [memory_limiter, resource/node]
-      exporters: [otlphttp/openobserve]
 ```
 
-Add Kubernetes labels on the agents. A `k8sattributes` processor in the gateway pipeline finds no
-pod on node metrics and labels them with the pod that sent them, which is the agent.
+Add Kubernetes labels such as `k8s.node.name` on the agents. A `k8sattributes` processor in the
+gateway pipeline would label node metrics with the pod that sent them, which is the agent.
 
 **Merging metric labels.** The label merge of the Telemetry Advisor (OpenObserve Enterprise) needs
-every sender of the metric to pass through one collector:
+every sender of the metric to pass through one collector. Fleet management does not set this up:
 
-- Fleet management does not set this up. It delivers pipelines; it creates no gateway and does not
-  change where the agents send. Set up the pair above first.
-- Keep `gateway.replicas: 1`. Two gateways would each write their own part of the total to the same
-  series.
-- Save the merge to the configuration of the gateway fleet. The Advisor refuses a draft for a
-  configuration that more than one collector runs, which is the case for an agent fleet on several
-  nodes.
-
-**TLS to the gateway.** OTLP inside the cluster is plain HTTP above. To encrypt it, mount a Secret
-with the certificate in the gateway release, and one with the CA in the agent release:
-
-```yaml
-# gateway release; the agent release mounts a Secret with ca.crt the same way
-extraVolumes:
-  - name: otlp-tls
-    secret: { secretName: otel-gateway-tls }
-extraVolumeMounts:
-  - { name: otlp-tls, mountPath: /etc/otlp-tls, readOnly: true }
-```
-
-Then add `tls: { cert_file: /etc/otlp-tls/tls.crt, key_file: /etc/otlp-tls/tls.key }` to the
-gateway's `otlp` protocols, and use an `https://` endpoint with
-`tls: { ca_file: /etc/otlp-tls/ca.crt }` in the agents' `otlphttp/gateway` exporter.
+- Configure the two fleets as above first, and keep `gateway.replicas: 1`.
+- Save the merge to the configuration of the gateway fleet. The Advisor refuses a configuration
+  that more than one collector runs, such as that of an agent fleet on several nodes.
 
 ### Multiple gateway replicas
 
