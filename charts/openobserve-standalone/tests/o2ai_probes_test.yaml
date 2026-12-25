@@ -1,0 +1,46 @@
+suite: O2 AI probes
+templates:
+  - templates/secret.yaml
+  - templates/o2ai-deployment.yaml
+  - templates/o2ai-configmap.yaml
+set:
+  enterprise.enabled: true
+  enterprise.o2ai.enabled: true
+tests:
+  - it: gives O2 AI about 660s to start before the liveness probe runs
+    template: templates/o2ai-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe
+          value:
+            httpGet: {path: /health, port: 8000}
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 66
+      - exists:
+          path: spec.template.spec.containers[0].readinessProbe
+      - exists:
+          path: spec.template.spec.containers[0].livenessProbe
+  - it: keeps the startup probe when only a liveness setting is overridden
+    template: templates/o2ai-deployment.yaml
+    set:
+      probes.o2ai.config.livenessProbe.initialDelaySeconds: 700
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.failureThreshold
+          value: 66
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.initialDelaySeconds
+          value: 700
+  - it: renders no probes when probes.o2ai.enabled is false
+    template: templates/o2ai-deployment.yaml
+    set:
+      probes.o2ai.enabled: false
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].startupProbe
+      - notExists:
+          path: spec.template.spec.containers[0].readinessProbe
+      - notExists:
+          path: spec.template.spec.containers[0].livenessProbe
