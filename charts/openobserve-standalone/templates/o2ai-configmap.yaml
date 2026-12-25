@@ -22,6 +22,7 @@ data:
   O2_MCP_CONTENT_VALIDATION_ENABLED: {{ .Values.enterprise.o2ai.config.O2_MCP_CONTENT_VALIDATION_ENABLED | quote }}
   O2_MCP_CONTENT_VALIDATION_MODE: {{ .Values.enterprise.o2ai.config.O2_MCP_CONTENT_VALIDATION_MODE | quote }}
   O2_MCP_RESPONSE_VALIDATION_ENABLED: {{ .Values.enterprise.o2ai.config.O2_MCP_RESPONSE_VALIDATION_ENABLED | quote }}
+  O2_OPENCODE_GUARD_BANNER_TIMEOUT: {{ .Values.enterprise.o2ai.config.O2_OPENCODE_GUARD_BANNER_TIMEOUT | quote }}
   {{- if .Values.aiGateway.enabled }}
   # Flow 1: Existing AI Gateway enabled
   # SRE agent routes requests through the specified gateway
