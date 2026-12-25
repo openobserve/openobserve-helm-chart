@@ -1,0 +1,48 @@
+suite: agent metrics through the gateway (example values)
+templates:
+  - templates/agent.yaml
+  - templates/gateway.yaml
+values:
+  - ../examples/metrics-via-gateway.yaml
+release:
+  name: o2c
+  namespace: openobserve-collector
+tests:
+  - it: agent sends metrics to the gateway and logs straight to OpenObserve
+    template: templates/agent.yaml
+    asserts:
+      - equal:
+          path: spec.config.service.pipelines.metrics.exporters
+          value: [otlphttp/gateway]
+      - equal:
+          path: spec.config.service.pipelines.metrics.receivers
+          value: [kubeletstats, hostmetrics]
+      - equal:
+          path: spec.config.service.pipelines.logs.exporters
+          value: [otlphttp/openobserve]
+      # The operator names the gateway's Service <gateway resource name>-collector.
+      - equal:
+          path: spec.config.exporters["otlphttp/gateway"].endpoint
+          value: http://o2c-openobserve-collector-gateway-collector.openobserve-collector.svc.cluster.local:4319
+
+  - it: gateway receives them in a pipeline of their own
+    template: templates/gateway.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: o2c-openobserve-collector-gateway
+      - equal:
+          path: spec.replicas
+          value: 1
+      - equal:
+          path: spec.config.receivers["otlp/agent"].protocols.http.endpoint
+          value: 0.0.0.0:4319
+      - equal:
+          path: spec.config.service.pipelines["metrics/agent"]
+          value:
+            receivers: [otlp/agent]
+            processors: [memory_limiter]
+            exporters: [otlphttp/openobserve]
+      - equal:
+          path: spec.config.service.pipelines.metrics.receivers
+          value: [otlp, prometheus]
