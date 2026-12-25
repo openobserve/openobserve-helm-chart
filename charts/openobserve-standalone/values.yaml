@@ -668,7 +668,7 @@ probes:
     enabled: true
     config:
       # /health answers only once O2 AI has loaded its guards, which can take minutes on a slow node.
-      # The budget of about 660s is longer than a guard wait of O2_OPENCODE_GUARD_BANNER_TIMEOUT=600.
+      # The budget of about 700s is longer than a guard wait of O2_OPENCODE_GUARD_BANNER_TIMEOUT=600.
       startupProbe:
         httpGet:
           path: /health
@@ -676,7 +676,7 @@ probes:
         initialDelaySeconds: 10
         periodSeconds: 10
         timeoutSeconds: 5
-        failureThreshold: 66
+        failureThreshold: 70
       readinessProbe:
         httpGet:
           path: /health
