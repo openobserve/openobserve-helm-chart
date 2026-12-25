@@ -430,7 +430,7 @@ both delete the CRDs.
 
 `StatusPage` and `StatusPageDomain` need operator v2.1.0 or later. From chart
 0.2.0 the loop below also adopts their CRDs, and the chart installs its
-`appVersion` (v2.3.0 from chart 0.4.0), which serves them. An older release has no webhook
+`appVersion` (v2.4.0 from chart 0.5.0), which serves them. An older release has no webhook
 handler or controller for either kind: with `webhook.failurePolicy: Fail` every
 create and update of them is refused, and nothing reconciles them. So when you
 set `image.tag` (for example to the release the old Deployment runs, which the
@@ -484,7 +484,7 @@ Map the old ConfigMap keys to values: `O2_ALLOWED_ENDPOINTS` →
 `config.allowInsecureEndpoints`, `O2_PROMRULE_CROSS_NAMESPACE_BINDINGS` →
 `config.promruleCrossNamespaceBindings`; the full table is in the
 [chart README](charts/o2-k8s-operator/README.md#values). The loop adopts only
-the chart's CRDs (34 as of chart 0.4.0); a CRD that another Helm release owns is
+the chart's CRDs (34 as of chart 0.5.0); a CRD that another Helm release owns is
 reported and left alone, and `helm install` then stops with an ownership error until you decide
 which release keeps it. Existing custom resources and the objects they created
 in OpenObserve are untouched; nothing reconciles between deleting the old
@@ -644,6 +644,75 @@ network policies.
   0.3.0 or operator v2.2.0 drops `headersFrom` again, so the next write of such
   a destination sends it without those headers; remove `headersFrom` and set
   the headers another way first.
+
+### o2-k8s-operator 0.5.0 — operator v2.4.0, `managementPolicy: DryRun`
+
+- **`managementPolicy: DryRun` needs the v2.4.0 image and this chart's CRDs
+  together; with only one of them, a `DryRun` resource is written to
+  OpenObserve.** Every kind gains `spec.managementPolicy`: `Enforce` or
+  `DryRun`, and on the org singletons (`OrgSettings`,
+  `AlertCalibrationConfig`, `FleetSettings`, `OncallRoutingConfig`) also
+  `Observe`. An omitted policy is `Enforce`, so existing resources behave
+  exactly as before. They need operator v2.4.0 or later, the chart's new `appVersion`.
+  - **A pinned older image writes `DryRun` resources.** `--reuse-values`
+    keeps a stored `image.tag` or `image.digest` (a digest wins over the
+    tag), so after a plain upgrade the CRDs accept `DryRun` while the
+    operator is still v2.3.0 or older. That operator does not know `DryRun`:
+    it syncs the resource as `Enforce`, and on the non-singleton kinds the
+    update that adds its finalizer can drop `managementPolicy` from the
+    resource, so it stays `Enforce` after a later operator upgrade too.
+  - **Old CRDs with the new image** prune `managementPolicy` from the
+    non-singleton kinds for a client that does not ask the API server to
+    refuse unknown fields, so those resources are synced as `Enforce`; the
+    singletons refuse `DryRun`.
+
+  Refresh the repository, name the chart version, which fails instead of
+  upgrading from a stale index, move the image with it, and wait for the
+  rollout before applying any resource with `managementPolicy: DryRun`:
+
+  ```bash
+  helm repo update openobserve
+  helm upgrade o2-k8s-operator openobserve/o2-k8s-operator --version 0.5.0 -n o2operator --reuse-values \
+    --set image.tag=v2.4.0 --set-string image.digest=
+  kubectl -n o2operator rollout status deployment -l app.kubernetes.io/instance=o2-k8s-operator,app.kubernetes.io/part-of=o2-k8s-operator --timeout=5m
+  ```
+
+  Then check both halves; the first must print `["Enforce","DryRun"]` and the
+  second only v2.4.0 (or the digest you pinned):
+
+  ```bash
+  kubectl get crd alerts.openobserve.ai -o jsonpath='{.spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.managementPolicy.enum}'
+  kubectl -n o2operator get pods -l app.kubernetes.io/instance=o2-k8s-operator,app.kubernetes.io/part-of=o2-k8s-operator -o jsonpath='{.items[*].spec.containers[0].image}'
+  ```
+
+  To keep pinning by digest, or to follow the chart's `appVersion`, change the
+  `image.digest` or `image.tag` flag as described for 0.2.0. A release
+  installed with `crds.install=false` keeps it under `--reuse-values` and
+  this upgrade changes no CRD: apply the operator's v2.4.0 `crds.yaml`
+  release asset first.
+- **`DryRun` guarantees that nothing is written; `status.plannedChanges` is
+  best-effort.** It holds `action` (`Create`, `Update`, `NoChange` or
+  `Unknown`), at most 100 `changes` of `{path, server, desired, secret}` with
+  each value cut to 256 characters, `truncated`, `observedGeneration`,
+  `computedAt`, and a `message` when the plan is incomplete. A value taken
+  from a Secret is shown only as `secret: true`. The plan predicts the common
+  cases; where Enforce would stop, wait or refuse it says `Unknown` with
+  Enforce's reason. Known limits, where the plan can differ from what Enforce
+  then does: a server list that lags behind a recent write, an organization
+  move while a `PrometheusRuleBinding` waits, and duplicate generated alerts.
+  The field is set only in `DryRun` and cleared when the policy leaves it;
+  setting `Enforce` changes the generation and starts a normal sync.
+- **A `DryRun` resource reports `Ready=False`** with reason `DryRun` (or
+  `PlanFailed` when no plan could be computed), so a monitor that alerts on
+  `Ready=False` sees it as not ready. A `Config` keeps its usual `Ready`,
+  since it writes nothing to OpenObserve.
+- **Deleting a `DryRun` resource never deletes anything in OpenObserve.** If
+  it synced earlier under `Enforce`, its object stays there and the operator
+  emits a `LeftInOpenObserve` Warning event.
+- **RBAC is unchanged.** `DryRun` uses the reads `Enforce` already makes.
+- **Before rolling back** to chart 0.4.0 or an operator older than v2.4.0,
+  delete or set to `Enforce` every resource in `DryRun`: the older operator
+  would write each of them as `Enforce`.
 
 ## Application upgrades
 

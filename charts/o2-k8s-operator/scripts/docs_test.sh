@@ -74,6 +74,19 @@ for file in "$readme" "$upgrading"; do
   grep -q 'openobserve.ai/destination-headers=true' "$file" || fail "$(basename "$file") does not name the headersFrom Secret label"
 done
 
+# DryRun needs the release that honours it; an older operator writes the resource as Enforce.
+grep -q '`managementPolicy: DryRun` needs operator v2.4.0 or later' "$readme" ||
+  fail "README.md does not say which operator release managementPolicy DryRun needs"
+grep -q 'set to `Enforce` every resource in `DryRun`' <<< "$(awk '/^### o2-k8s-operator 0.5.0 /{f=1;next} f&&/^##/{exit} f' "$upgrading")" ||
+  fail "UPGRADING.md 0.5.0 notes do not say to leave DryRun before rolling back"
+dryrun_notes="$(awk '/^### o2-k8s-operator 0.5.0 /{f=1;next} f&&/^##/{exit} f' "$upgrading")"
+for term in 'needs the v2.4.0 image and this chart.s CRDs' 'A pinned older image writes `DryRun` resources' 'best-effort'; do
+  grep -q "$term" <<< "$dryrun_notes" || fail "UPGRADING.md 0.5.0 notes do not say: ${term}"
+done
+for term in 'pinned older .image.tag. or .image.digest.' 'best-effort'; do
+  grep -q "$term" "$readme" || fail "README.md does not say: ${term}"
+done
+
 # at_least MINIMUM IMAGE: whether IMAGE's tag is release MINIMUM or later; a digest is not a release.
 at_least() {
   local version="${2##*:}"
@@ -92,11 +105,12 @@ stored_unpinned="${work}/stored-unpinned.yaml"
 grep -v '^image:' "$stored" > "$stored_unpinned"
 
 # parse COMMAND: reads a documented helm install or upgrade of openobserve/o2-k8s-operator as data into the globals
-# args (flags for helm template, the stored values for --reuse-values), reused and namespace, or sets why.
+# args (flags for helm template, the stored values for --reuse-values), reused, namespace and pinned (the --version), or
+# sets why.
 parse() {
   local line token t i=4 allowed="^[-A-Za-z0-9 ./=:,{}'@+%_]*$" head="^helm (install|upgrade) o2-k8s-operator openobserve/o2-k8s-operator$"
   local -a tokens
-  args=() reused=0 namespace=default release="" why=""
+  args=() reused=0 namespace=default release="" why="" pinned=""
   line="$(sed -e 's/\\$//' <<< "$1" | tr '\n' ' ')"
   # A whitelist, so no operator, substitution, redirection or comment can reach the arguments.
   if ! [[ "$line" =~ $allowed ]]; then
@@ -133,6 +147,14 @@ parse() {
         i=$((i + 2))
         ;;
       --create-namespace) i=$((i + 1)) ;;
+      --version)
+        pinned="${tokens[i + 1]:-}"
+        if ! [[ "$pinned" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          why="has no exact chart version after --version"
+          return 1
+        fi
+        i=$((i + 2))
+        ;;
       --reuse-values)
         reused=1
         args+=(-f "$stored")
@@ -231,10 +253,22 @@ notes() {
   awk -v h="### o2-k8s-operator $1 " 'index($0, h) == 1 {f=1;next} f&&/^##/{exit} f' "$upgrading"
 }
 
+chart_version="$(yq '.version' "${chart}/Chart.yaml")"
+
+# crds_problem SLUG LABEL: records a failure unless the rendered SLUG holds every chart CRD, each admitting DryRun.
+crds_problem() {
+  local got
+  got="$(yq ea '[select(.kind == "CustomResourceDefinition") | .metadata.name | sub("\\.openobserve\\.ai$", "")] | sort | .[]' \
+    "${work}/$1.yaml")"
+  [[ "$got" == "$want" ]] || fail "$2 does not install every chart CRD, so the cluster keeps older schemas"
+  [[ "$(yq ea '[select(.kind == "CustomResourceDefinition") | .spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.managementPolicy.enum // [] | any_c(. == "DryRun")] | all' \
+    "${work}/$1.yaml")" == true ]] || fail "$2 installs a CRD whose managementPolicy does not admit DryRun"
+}
+
 # upgrade CHART MINIMUM: the CHART notes upgrade to operator MINIMUM or later with --reuse-values, keep the stored
 # endpoint and Secret access, and wait for the rollout before a new kind is applied.
 upgrade() {
-  local text cmd label="UPGRADING.md $1 upgrade" slug="upgrade-$1" image fullname problem
+  local text cmd label="UPGRADING.md $1 upgrade" slug="upgrade-$1" image fullname problem refresh at
   text="$(notes "$1")"
   grep -q "need operator v$2 or later" <<< "$text" || fail "UPGRADING.md $1 notes do not state that they need operator v$2 or later"
   cmd="$(command_in upgrade "$text")"
@@ -252,11 +286,21 @@ upgrade() {
     fail "${label} does not keep the stored rbac.secretsClusterWide false"
   problem="$(wait_problem "$text" "$cmd")"
   [[ -z "$problem" ]] || fail "${label} ${problem}"
+  crds_problem "$slug" "$label"
+  [[ -z "$pinned" || "$pinned" == "$1" ]] || fail "${label} upgrades to chart ${pinned}, not $1"
+  # The newest notes must name their chart after a refresh, so a stale index fails instead of keeping old CRDs.
+  if [[ "$1" == "$chart_version" ]]; then
+    [[ "$pinned" == "$1" ]] || fail "${label} does not pass --version $1, so a stale repository index keeps the older CRDs"
+    refresh="$({ grep -n '^ *helm repo update' <<< "$text" || true; } | head -n 1 | cut -d: -f1)"
+    at="$({ grep -nF -- "$(head -n 1 <<< "$cmd")" <<< "$text" || true; } | head -n 1 | cut -d: -f1)"
+    [[ -n "$refresh" && -n "$at" && "$refresh" -lt "$at" ]] || fail "${label} is not preceded by helm repo update"
+  fi
 }
 
 upgrade 0.2.0 2.1.0
 upgrade 0.3.0 2.2.0
 upgrade 0.4.0 2.3.0
+upgrade 0.5.0 2.4.0
 
 # The guard refuses a write before the wait, a wait that does not block and a wait on a name an override changes.
 text="$(notes 0.3.0)"
@@ -286,6 +330,8 @@ else
   stored="$stored_unpinned"
   if render readme-upgrade "README.md upgrade" "$readme_upgrade"; then
     ((reused)) || fail "README.md upgrade does not pass --reuse-values"
+    [[ "$pinned" == "$chart_version" ]] || fail "README.md upgrade passes --version '${pinned}', not the chart's ${chart_version}"
+    crds_problem readme-upgrade "README.md upgrade"
     image="$(rendered readme-upgrade Deployment '.spec.template.spec.containers[0].image')"
     at_least "$promised" "$image" || fail "README.md upgrade renders ${image}, older than operator v${promised}, which the newest notes promise"
     problem="$(wait_problem "$upgrading_block" "$readme_upgrade")"
