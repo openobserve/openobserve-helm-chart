@@ -781,6 +781,8 @@ enterprise:
       O2_OPENCODE_GUARD_BANNER_TIMEOUT: "600"
       # Seconds to wait for opencode to start. O2 AI's own default of 20s is too short on a slow CPU.
       O2_OPENCODE_START_TIMEOUT: "120"
+      # Runs opencode's bash commands in a sandbox. With "false", O2 AI cannot run bash at all.
+      O2_OPENCODE_BASH_SANDBOX: "true"
     extraEnv: []
     cliConfig: {}  # Leave empty to use built-in defaults. Override to customize available CLI commands.
     clusterAccess:
