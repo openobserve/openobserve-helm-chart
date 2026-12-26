@@ -668,7 +668,8 @@ probes:
     enabled: true
     config:
       # /health answers only once O2 AI has loaded its guards, which can take minutes on a slow node.
-      # The budget of about 700s is longer than a guard wait of O2_OPENCODE_GUARD_BANNER_TIMEOUT=600.
+      # The budget of about 810s is longer than O2_OPENCODE_START_TIMEOUT=120 and O2_OPENCODE_GUARD_BANNER_TIMEOUT=600,
+      # which run one after the other, plus the time Python needs to start.
       startupProbe:
         httpGet:
           path: /health
@@ -676,7 +677,7 @@ probes:
         initialDelaySeconds: 10
         periodSeconds: 10
         timeoutSeconds: 5
-        failureThreshold: 70
+        failureThreshold: 80
       readinessProbe:
         httpGet:
           path: /health
@@ -759,6 +760,7 @@ enterprise:
     # IMPORTANT: Must be set to true if O2_AI_ENABLED is "true" above
     enabled: false # if true then o2ai will be deployed as part of openobserve (enterprise only)
     podLabels: {}
+    # Any other O2 AI setting can be added here too. This is rendered into a ConfigMap: for secrets use auth or extraEnv.
     config:
       O2_AI_HOST: "0.0.0.0"
       O2_AI_PORT: "8000"
@@ -779,6 +781,8 @@ enterprise:
       # Seconds to wait for the guards. Released O2 AI images download a plugin at every start,
       # which can take longer than their built-in 90s wait.
       O2_OPENCODE_GUARD_BANNER_TIMEOUT: "600"
+      # Seconds to wait for opencode to start, before the guard wait. O2 AI's own default of 20s is too short on a slow CPU.
+      O2_OPENCODE_START_TIMEOUT: "120"
     extraEnv: []
     cliConfig: {}  # Leave empty to use built-in defaults. Override to customize available CLI commands.
     clusterAccess:
