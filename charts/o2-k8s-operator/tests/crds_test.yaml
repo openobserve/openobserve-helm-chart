@@ -153,6 +153,78 @@ tests:
           value: [60, 300]
       - exists:
           path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.sli.x-kubernetes-validations[0].rule
+  - it: renders the Alert CRD with the read-back state, times in microseconds and their columns
+    template: templates/crds/o2alerts.yaml
+    asserts:
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.status.properties.state.enum
+          value: [firing, ok, error, disabled, silenced]
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.status.properties.lastTriggeredAt.format
+          value: int64
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.status.properties.lastSatisfiedAt.format
+          value: int64
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.status.properties.lastTriggeredTime.format
+          value: date-time
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.status.properties.lastSatisfiedTime.format
+          value: date-time
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.status.properties.lastSatisfiedTime.type
+          value: string
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.status.properties.lastTriggeredTime.type
+          value: string
+      - contains:
+          path: spec.versions[0].additionalPrinterColumns
+          content: {name: State, type: string, jsonPath: .status.state}
+      - contains:
+          path: spec.versions[0].additionalPrinterColumns
+          content: {name: Last Triggered, type: date, jsonPath: .status.lastTriggeredTime}
+  - it: renders the SLO CRD with the read-back figures as strings and their columns
+    template: templates/crds/o2slos.yaml
+    asserts:
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.status.properties.attainment.type
+          value: string
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.status.properties.errorBudgetRemaining.type
+          value: string
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.status.properties.burnRate.type
+          value: string
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.status.properties.measuredAt.format
+          value: date-time
+      - contains:
+          path: spec.versions[0].additionalPrinterColumns
+          content: {name: Attainment, type: string, jsonPath: .status.attainment}
+      - contains:
+          path: spec.versions[0].additionalPrinterColumns
+          content: {name: Budget Left, type: string, jsonPath: .status.errorBudgetRemaining}
+  - it: renders the Stream CRD with the read-back counts in bytes and their columns
+    template: templates/crds/o2streams.yaml
+    asserts:
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.status.properties.docCount.format
+          value: int64
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.status.properties.storageSizeBytes.format
+          value: int64
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.status.properties.compressedSizeBytes.format
+          value: int64
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.status.properties.lastIngestedTime.format
+          value: date-time
+      - contains:
+          path: spec.versions[0].additionalPrinterColumns
+          content: {name: Docs, type: integer, jsonPath: .status.docCount}
+      - contains:
+          path: spec.versions[0].additionalPrinterColumns
+          content: {name: Size, type: integer, jsonPath: .status.storageSizeBytes}
   - it: renders the Synthetic CRD with an immutable type and Secret-only credentials
     template: templates/crds/o2synthetics.yaml
     asserts:

@@ -42,6 +42,9 @@ tests:
             STATUSPAGE_CONTROLLER_CONCURRENCY: "1"
             STATUSPAGEDOMAIN_CONTROLLER_CONCURRENCY: "1"
             RESYNC_INTERVAL_SECONDS: "600"
+            STATUS_READBACK_ENABLED: "true"
+            STATUS_READBACK_INTERVAL_SECONDS: "300"
+            VALIDATE_QUERIES: "true"
       - notExists:
           path: data.O2_ORG_CACHE_TTL
       - notExists:
@@ -274,3 +277,73 @@ tests:
       - equal:
           path: data["true"]
           value: "yes"
+  - it: turns status read-back and query validation off, and keeps an interval of 0, which reads on every sync
+    set:
+      config.statusReadback.enabled: false
+      config.statusReadback.intervalSeconds: 0
+      webhook.validateQueries: false
+    asserts:
+      - isSubset:
+          path: data
+          content:
+            STATUS_READBACK_ENABLED: "false"
+            STATUS_READBACK_INTERVAL_SECONDS: "0"
+            VALIDATE_QUERIES: "false"
+  - it: writes the read-back interval and the largest one a Go duration holds as plain integers
+    set:
+      config.statusReadback.intervalSeconds: 9223372036
+    asserts:
+      - equal:
+          path: data.STATUS_READBACK_INTERVAL_SECONDS
+          value: "9223372036"
+  - it: gives the operator defaults when the read-back and validation keys are null, as after --reuse-values from 0.5.0
+    set:
+      config.statusReadback: null
+      webhook.validateQueries: null
+    asserts:
+      - isSubset:
+          path: data
+          content:
+            STATUS_READBACK_ENABLED: "true"
+            STATUS_READBACK_INTERVAL_SECONDS: "300"
+            VALIDATE_QUERIES: "true"
+  - it: writes VALIDATE_QUERIES with the webhook off too, as manifests/ does
+    set:
+      webhook.enabled: false
+    asserts:
+      - equal:
+          path: data.VALIDATE_QUERIES
+          value: "true"
+  - it: lets an extraEnv entry for a 0.6.0 setting, which chart 0.5.0 accepted, override the value, written once
+    set:
+      config.statusReadback.intervalSeconds: 120
+      webhook.validateQueries: true
+      config.extraEnv:
+        STATUS_READBACK_INTERVAL_SECONDS: "60"
+        VALIDATE_QUERIES: false
+    asserts:
+      - isSubset:
+          path: data
+          content:
+            STATUS_READBACK_INTERVAL_SECONDS: "60"
+            VALIDATE_QUERIES: "false"
+            STATUS_READBACK_ENABLED: "true"
+  - it: writes a numeric extraEnv read-back interval, as chart 0.5.0 stored it, as a plain integer and keeps a string as given
+    set:
+      config.extraEnv:
+        STATUS_READBACK_INTERVAL_SECONDS: 1000000
+        RETRIES: 2.5
+    asserts:
+      - isSubset:
+          path: data
+          content:
+            STATUS_READBACK_INTERVAL_SECONDS: "1000000"
+            RETRIES: "2.5"
+  - it: keeps a string extraEnv read-back interval exactly as given
+    set:
+      config.extraEnv:
+        STATUS_READBACK_INTERVAL_SECONDS: "0060"
+    asserts:
+      - equal:
+          path: data.STATUS_READBACK_INTERVAL_SECONDS
+          value: "0060"

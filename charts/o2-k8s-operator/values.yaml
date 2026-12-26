@@ -158,6 +158,16 @@ config:
   # (a stream only when a setting differs), undoing changes made outside Kubernetes.
   # 0 turns it off. Each write costs one or two API calls per object.
   resyncIntervalSeconds: 600
+  # Status read-back (operator v2.5.0 or later): after a successful sync, Alerts, SLOs and Streams read their live
+  # state from OpenObserve into status and the Healthy condition, with list calls only. It never writes to
+  # OpenObserve and never changes Ready. An absent or null key, as after --reuse-values from 0.5.0, gives the default.
+  statusReadback:
+    # -- STATUS_READBACK_ENABLED: false turns read-back off and removes Healthy and the live fields. The annotation
+    # openobserve.ai/status-readback: "false" does the same for one resource.
+    enabled: true
+    # -- STATUS_READBACK_INTERVAL_SECONDS: each resource reads at most this often; 0 reads on every successful
+    # sync. May be shorter than resyncIntervalSeconds.
+    intervalSeconds: 300
   # -- O2_ORG_CACHE_TTL: how long a resolved organization identifier is reused (Go duration). Empty uses the
   # operator default, 5m; "0" turns the cache off.
   orgCacheTTL: ""
@@ -181,6 +191,12 @@ webhook:
   failurePolicy: Fail
   # -- timeoutSeconds of every webhook.
   timeoutSeconds: 10
+  # -- VALIDATE_QUERIES (operator v2.5.0 or later): the Alert and SLO webhooks check SQL and PromQL with
+  # OpenObserve's parse-only endpoints, which run no search. The check refuses only when the server answers that the
+  # query is invalid; a check that cannot reach the server, or that the server refuses, only warns. The Alert webhook's
+  # earlier organization and destination checks still need the server, so while OpenObserve is down an Alert is
+  # refused before its query is checked; an SLO is admitted with a warning. false turns the query check off.
+  validateQueries: true
   # Serving certificate in the Secret <fullname>-webhook-cert.
   certManager:
     # -- Issue the certificate with cert-manager (must be installed) and let its CA injector fill caBundle.

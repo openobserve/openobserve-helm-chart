@@ -430,7 +430,8 @@
             "type": [
               "string",
               "number",
-              "boolean"
+              "boolean",
+              "null"
             ]
           }
         },
@@ -441,6 +442,31 @@
         "orgCacheTTL": {
           "type": "string",
           "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)?$"
+        },
+        "statusReadback": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "Absent or null, as --reuse-values from chart 0.5.0 keeps a --set null of a key that chart lacked, renders the operator default.",
+          "properties": {
+            "enabled": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "intervalSeconds": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "At most 9223372036, the largest number of seconds a Go duration holds.",
+              "minimum": 0,
+              "maximum": 9223372036
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false
@@ -472,6 +498,12 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 30
+        },
+        "validateQueries": {
+          "type": [
+            "boolean",
+            "null"
+          ]
         },
         "certManager": {
           "type": "object",

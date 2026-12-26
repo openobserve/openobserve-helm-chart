@@ -280,3 +280,39 @@ tests:
       - equal:
           path: data.RESYNC_INTERVAL_SECONDS
           value: "0"
+  - it: rejects a negative status read-back interval
+    set:
+      config.statusReadback.intervalSeconds: -1
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/statusReadback/intervalSeconds'"
+  - it: rejects a status read-back interval a Go duration cannot hold
+    set:
+      config.statusReadback.intervalSeconds: 9223372037
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/statusReadback/intervalSeconds'"
+  - it: rejects a status read-back interval given as a duration string
+    set:
+      config.statusReadback.intervalSeconds: 5m
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/statusReadback/intervalSeconds'"
+  - it: rejects a status read-back switch that is not a boolean
+    set:
+      config.statusReadback.enabled: "no"
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/statusReadback/enabled'"
+  - it: rejects an unknown key under config.statusReadback
+    set:
+      config.statusReadback.window: 24h
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/statusReadback'"
+  - it: rejects a webhook.validateQueries that is not a boolean
+    set:
+      webhook.validateQueries: "off"
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/webhook/validateQueries'"

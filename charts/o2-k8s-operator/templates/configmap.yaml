@@ -24,10 +24,10 @@ ONCALLTEAM_CONTROLLER_CONCURRENCY: {{ $c.oncallTeam | default 1 | int64 | toStri
 ONCALLOWNERSHIPRULE_CONTROLLER_CONCURRENCY: {{ $c.oncallOwnershipRule | default 1 | int64 | toString | quote }}
 INCIDENTINTEGRATION_CONTROLLER_CONCURRENCY: {{ $c.incidentIntegration | default 1 | int64 | toString | quote }}
 {{- /* An extraEnv entry for these two overrides the concurrency value, so it is written once, from extraEnv. */}}
-{{- if not (hasKey $extra "STATUSPAGE_CONTROLLER_CONCURRENCY") }}
+{{- if kindIs "invalid" (index $extra "STATUSPAGE_CONTROLLER_CONCURRENCY") }}
 STATUSPAGE_CONTROLLER_CONCURRENCY: {{ $c.statusPage | default 1 | int64 | toString | quote }}
 {{- end }}
-{{- if not (hasKey $extra "STATUSPAGEDOMAIN_CONTROLLER_CONCURRENCY") }}
+{{- if kindIs "invalid" (index $extra "STATUSPAGEDOMAIN_CONTROLLER_CONCURRENCY") }}
 STATUSPAGEDOMAIN_CONTROLLER_CONCURRENCY: {{ $c.statusPageDomain | default 1 | int64 | toString | quote }}
 {{- end }}
 O2_RATE_LIMIT_RPS: {{ .rateLimit.rps | quote }}
@@ -41,6 +41,21 @@ O2_MAX_RESPONSE_BYTES: {{ .maxResponseBytes | int64 | toString | quote }}
 RECONCILE_INTERVAL_SECONDS: {{ .reconcileIntervalSeconds | quote }}
 PROMRULE_RECONCILE_INTERVAL_SECONDS: {{ .promruleReconcileIntervalSeconds | quote }}
 RESYNC_INTERVAL_SECONDS: {{ .resyncIntervalSeconds | int64 | toString | quote }}
+{{- /* Not default: false and 0 are values; --reuse-values from 0.5.0 leaves these absent or keeps a --set null. */}}
+{{- $rb := .statusReadback | default dict }}
+{{- $enabled := dig "enabled" nil $rb }}
+{{- $interval := dig "intervalSeconds" nil $rb }}
+{{- $validate := dig "validateQueries" nil ($.Values.webhook | default dict) }}
+{{- /* Chart 0.5.0 accepted these in extraEnv, so a stored entry overrides the value, as for the status page workers. */}}
+{{- if kindIs "invalid" (index $extra "STATUS_READBACK_ENABLED") }}
+STATUS_READBACK_ENABLED: {{ ternary true $enabled (kindIs "invalid" $enabled) | toString | quote }}
+{{- end }}
+{{- if kindIs "invalid" (index $extra "STATUS_READBACK_INTERVAL_SECONDS") }}
+STATUS_READBACK_INTERVAL_SECONDS: {{ ternary 300 $interval (kindIs "invalid" $interval) | int64 | toString | quote }}
+{{- end }}
+{{- if kindIs "invalid" (index $extra "VALIDATE_QUERIES") }}
+VALIDATE_QUERIES: {{ ternary true $validate (kindIs "invalid" $validate) | toString | quote }}
+{{- end }}
 {{- if .orgCacheTTL }}
 O2_ORG_CACHE_TTL: {{ .orgCacheTTL | quote }}
 {{- end }}
@@ -66,8 +81,9 @@ SKIP_API_VALIDATION: "true"
 {{- $data := include "o2-k8s-operator.configData" . }}
 {{- /* Settings the chart writes only when set are reserved too, so each has exactly one source. */}}
 {{- $reserved := concat (keys (fromYaml $data)) (list "O2_ORG_CACHE_TTL" "CLUSTER_NAME" "SKIP_STREAM_VALIDATION" "SKIP_API_VALIDATION") }}
-{{- range $k, $_ := .Values.config.extraEnv }}
-{{- if has $k $reserved }}
+{{- /* A null entry is dropped: --reuse-values keeps a stored key, so null is the only way to remove it. */}}
+{{- range $k, $v := .Values.config.extraEnv }}
+{{- if and (not (kindIs "invalid" $v)) (has $k $reserved) }}
 {{- fail (printf "config.extraEnv.%s is set by the chart; use the matching config.* value instead" $k) }}
 {{- end }}
 {{- end -}}
@@ -81,5 +97,10 @@ metadata:
 data:
   {{- $data | nindent 2 }}
   {{- range $k, $v := .Values.config.extraEnv }}
+  {{- /* A values file reads numbers as float64, which toString writes as 1e+06; the operator needs a plain integer. */}}
+  {{- if and (eq $k "STATUS_READBACK_INTERVAL_SECONDS") (kindIs "float64" $v) (eq (floor $v) $v) }}
+  {{ $k | quote }}: {{ $v | int64 | toString | quote }}
+  {{- else if not (kindIs "invalid" $v) }}
   {{ $k | quote }}: {{ $v | toString | quote }}
+  {{- end }}
   {{- end }}
