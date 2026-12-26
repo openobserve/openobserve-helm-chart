@@ -14,15 +14,23 @@ data:
   O2_TOOL_API_URL: http://{{ include "openobserve.fullname" . }}.{{ .Release.Namespace }}.svc.{{ .Values.clusterDomain }}:{{ .Values.service.http_port }}/api/default/mcp
   O2_OPENCODE_GUARD_BANNER_TIMEOUT: {{ .Values.enterprise.o2ai.config.O2_OPENCODE_GUARD_BANNER_TIMEOUT | default "600" | quote }}
   O2_OPENCODE_START_TIMEOUT: {{ .Values.enterprise.o2ai.config.O2_OPENCODE_START_TIMEOUT | default "120" | quote }}
-  {{- /* Every other key passes through as is. Empty ones are left out, because O2 AI cannot start with an empty number or boolean. */}}
-  {{- range $key, $val := omit .Values.enterprise.o2ai.config "O2_TOOL_API_URL" "O2_OPENCODE_GUARD_BANNER_TIMEOUT" "O2_OPENCODE_START_TIMEOUT" "O2_AI_GATEWAY_ENABLED" "O2_AI_GATEWAY_URL" "O2_AI_PROVIDER" }}
-  {{- if and (not (kindIs "invalid" $val)) (ne (toString $val) "") }}
-  {{- /* A true or false value is a switch, not a secret. */}}
-  {{- if and (regexMatch "(?i)(KEY|SECRET|PASSWORD|TOKEN)$" $key) (not (has (toString $val | lower) (list "true" "false"))) }}
-  {{- fail (printf "enterprise.o2ai.config.%s looks like a secret, and this map is rendered into a ConfigMap in plain text. Set it under auth if the chart has it there, else in enterprise.o2ai.extraEnv with valueFrom.secretKeyRef." $key) }}
-  {{- end }}
-  {{- /* toJson: a large number from a values file is a float64, which would print as 1e+06. */}}
-  {{ $key }}: {{ ternary (toJson $val) $val (kindIs "float64" $val) | quote }}
+  {{- /* Every other key that has a value. Skipped: the keys set above and below, and the four the Deployment takes from the Secret. */}}
+  {{- $skip := list
+        "O2_TOOL_API_URL"
+        "O2_OPENCODE_GUARD_BANNER_TIMEOUT"
+        "O2_OPENCODE_START_TIMEOUT"
+        "O2_AI_GATEWAY_ENABLED"
+        "O2_AI_GATEWAY_URL"
+        "O2_AI_PROVIDER"
+        "O2_AI_API_KEY"
+        "O2_MCP_USERNAME"
+        "O2_MCP_PASSWORD"
+        "O2_INTERNAL_API_SECRET"
+  }}
+  {{- range $key, $val := .Values.enterprise.o2ai.config }}
+  {{- if not (or (has $key $skip) (has $val (list nil ""))) }}
+  {{- /* toJson keeps a large number such as 1000000 from printing as 1e+06. */}}
+  {{ $key }}: {{ ternary $val (toJson $val) (kindIs "string" $val) | quote }}
   {{- end }}
   {{- end }}
   {{- if .Values.aiGateway.enabled }}
