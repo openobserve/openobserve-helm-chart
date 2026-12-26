@@ -25,7 +25,7 @@ The chart version is the chart's own semver and moves independently of the
 operator release it installs (`appVersion`).
 
 `StatusPage` and `StatusPageDomain` need operator v2.1.0 or later, and the
-chart's `appVersion` is v2.4.0. The chart renders their CRDs, RBAC and webhook
+chart's `appVersion` is v2.5.0. The chart renders their CRDs, RBAC and webhook
 entries whatever the image, and an older operator has neither a webhook handler
 nor a controller for them: with `webhook.failurePolicy: Fail` every create and
 update of either kind is refused, and with `Ignore` or the webhook off they are
@@ -52,6 +52,24 @@ to OpenObserve. A pinned older `image.tag` or `image.digest`, which
 named, as below, and move a pin with it. An omitted policy is `Enforce`. RBAC
 is unchanged. See
 [UPGRADING.md](../../UPGRADING.md#o2-k8s-operator-050--operator-v240-managementpolicy-dryrun).
+
+Status read-back and query validation need operator v2.5.0 or later. After a
+successful sync, `Alert`, `SLO` and `Stream` resources read their live state
+from OpenObserve into new status fields and a `Healthy` condition (a firing
+`Alert` is `Healthy=False`), with list calls only: read-back never writes to
+OpenObserve and never changes `Ready`. The `Alert` and `SLO` webhooks check
+SQL and PromQL with OpenObserve's parse-only endpoints, which run no search,
+and the check refuses only when the server answers that a query is invalid; a
+check that cannot reach the server only warns. The `Alert` webhook's earlier
+organization and destination checks still need the server, so while
+OpenObserve is down an `Alert` is refused before its query is checked; an
+`SLO` is admitted with a warning. Both are on by default
+(`config.statusReadback.enabled`, `webhook.validateQueries`); an older
+operator ignores both settings, and with older CRDs the API server drops the
+new status fields. RBAC is unchanged. See
+[UPGRADING.md](../../UPGRADING.md#o2-k8s-operator-060--operator-v250-status-read-back-and-query-validation)
+and the operator's
+[Live status guide](https://github.com/openobserve/o2-k8s-operator/blob/main/docs/guides/live-status.md).
 
 ## Install
 
@@ -85,7 +103,7 @@ name that does not start with a letter gets the prefix `o2-` (release `ops.eu`:
 
 ```bash
 helm repo update openobserve
-helm upgrade o2-k8s-operator openobserve/o2-k8s-operator --version 0.5.0 \
+helm upgrade o2-k8s-operator openobserve/o2-k8s-operator --version 0.6.0 \
   --namespace o2operator --reuse-values
 kubectl -n o2operator rollout status deployment -l app.kubernetes.io/instance=o2-k8s-operator,app.kubernetes.io/part-of=o2-k8s-operator --timeout=5m
 ```
@@ -309,15 +327,18 @@ that no Secret access is bound cluster-wide.
 | `config.reconcileIntervalSeconds` | `60` | `RECONCILE_INTERVAL_SECONDS` |
 | `config.promruleReconcileIntervalSeconds` | `60` | `PROMRULE_RECONCILE_INTERVAL_SECONDS` |
 | `config.resyncIntervalSeconds` | `600` | `RESYNC_INTERVAL_SECONDS`: drift correction; every synced object is written again this often, `0` turns it off; must be set (`null` is refused) |
+| `config.statusReadback.enabled` | `true` | `STATUS_READBACK_ENABLED`: read the live state of `Alert`, `SLO` and `Stream` into status and the `Healthy` condition after each successful sync (operator v2.5.0 or later); `false` removes those fields. The annotation `openobserve.ai/status-readback: "false"` turns it off for one resource |
+| `config.statusReadback.intervalSeconds` | `300` | `STATUS_READBACK_INTERVAL_SECONDS`: each resource reads at most this often, from 0 to 9223372036; `0` reads on every successful sync, and it may be shorter than `resyncIntervalSeconds` |
 | `config.orgCacheTTL` | `""` | `O2_ORG_CACHE_TTL`: how long an organization lookup is reused (operator default `5m`; `"0"` turns it off) |
 | `config.clusterName` | `""` | `CLUSTER_NAME`; empty uses the `kube-system` namespace UID |
 | `config.skipStreamValidation` | `false` | `SKIP_STREAM_VALIDATION=true` |
 | `config.skipApiValidation` | `false` | `SKIP_API_VALIDATION=true` |
-| `config.extraEnv` | `{}` | Extra variables in the ConfigMap; a variable the chart sets from a `config.*` value is refused, except `STATUSPAGE_CONTROLLER_CONCURRENCY` and `STATUSPAGEDOMAIN_CONTROLLER_CONCURRENCY`, which override `config.concurrency.statusPage` and `statusPageDomain` and are written as given |
+| `config.extraEnv` | `{}` | Extra variables in the ConfigMap; a variable the chart sets from a `config.*` value is refused, except `STATUSPAGE_CONTROLLER_CONCURRENCY`, `STATUSPAGEDOMAIN_CONTROLLER_CONCURRENCY`, `STATUS_READBACK_ENABLED`, `STATUS_READBACK_INTERVAL_SECONDS` and `VALIDATE_QUERIES`, which earlier charts accepted: they override `config.concurrency.statusPage`, `statusPageDomain`, `config.statusReadback.enabled`, `config.statusReadback.intervalSeconds` and `webhook.validateQueries` and are written as given. A `null` entry is dropped, but `--reuse-values` keeps a stored entry even when `--set` gives it `null`: remove one with `--reset-then-reuse-values` (Helm 3.14 or later) or from exported values, as [UPGRADING.md](../../UPGRADING.md#o2-k8s-operator-060--operator-v250-status-read-back-and-query-validation) shows |
 | `webhook.enabled` | `true` | Register the admission webhook; must be set (`null` is refused) |
 | `webhook.port` | `9443` | Webhook server port in the pod; must differ from `metrics.port` and `healthPort` |
 | `webhook.failurePolicy` | `Fail` | `Fail` or `Ignore` |
 | `webhook.timeoutSeconds` | `10` | 1 to 30 |
+| `webhook.validateQueries` | `true` | `VALIDATE_QUERIES`: the `Alert` and `SLO` webhooks check SQL and PromQL with OpenObserve's parse-only endpoints (operator v2.5.0 or later) and the check refuses only a query the server calls invalid; any other check result only warns. While OpenObserve is down an `Alert` is still refused by the webhook's earlier organization and destination checks, and an `SLO` is admitted with a warning. All the checks of one admission review share one 4-second budget, so with `webhook.timeoutSeconds` below 10 and `failurePolicy: Fail` a slow server can time out the review and refuse the change |
 | `webhook.certManager.enabled` | `false` | Use cert-manager for the serving certificate |
 | `webhook.certManager.issuerRef` | `{}` | Existing issuer, e.g. `{kind: ClusterIssuer, name: my-ca}`; `name` is required once any field is set |
 | `webhook.certValidityDays` | `3650` | Validity of the certificate Helm generates; at least 1, and `null` is refused. At 30 or less every upgrade renews it |
@@ -347,7 +368,7 @@ The plain-manifest install keeps working and will be deprecated in a future
 release. The two installs name their objects differently and Helm cannot adopt
 objects it did not create, so remove the manifest install's operator objects
 (keeping the CRDs and namespace), let Helm adopt the CRDs, and install the
-chart, whose `appVersion` (v2.4.0) serves the adopted `StatusPage` and
+chart, whose `appVersion` (v2.5.0) serves the adopted `StatusPage` and
 `StatusPageDomain` CRDs; an `image.tag` you set must be v2.1.0 or later. The steps are in [UPGRADING.md](../../UPGRADING.md#o2-k8s-operator-010--new-chart)
 and in the operator's
 [Upgrading guide](https://github.com/openobserve/o2-k8s-operator/blob/main/docs/guides/upgrading.md#moving-from-the-manifests-to-helm).
@@ -359,7 +380,7 @@ source of truth) and are copied into `templates/crds/` by
 `scripts/sync-crds.sh`, which needs [yq](https://github.com/mikefarah/yq) v4:
 
 ```bash
-charts/o2-k8s-operator/scripts/sync-crds.sh v2.4.0             # a released operator tag, fetched from GitHub
+charts/o2-k8s-operator/scripts/sync-crds.sh v2.5.0             # a released operator tag, fetched from GitHub
 charts/o2-k8s-operator/scripts/sync-crds.sh ../o2-k8s-operator # an operator checkout
 ```
 
@@ -370,9 +391,9 @@ that it did not generate.
 
 For each new operator release:
 
-1. Set `appVersion` in `Chart.yaml` to the operator tag (for example `"v2.4.0"`),
+1. Set `appVersion` in `Chart.yaml` to the operator tag (for example `"v2.5.0"`),
    only once that release's image is public: `docker manifest inspect
-   ghcr.io/openobserve/o2-k8s-operator:v2.4.0` must succeed without logging in.
+   ghcr.io/openobserve/o2-k8s-operator:v2.5.0` must succeed without logging in.
 2. Run `scripts/sync-crds.sh <tag>` and review the CRD diff.
 3. Mirror any change to the operator's `manifests/02-rbac.yaml`,
    `manifests/04-webhook.yaml`, `manifests/02-configmap.yaml` (new settings) or
