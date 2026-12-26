@@ -168,6 +168,18 @@ tests:
           path: spec.template.spec.containers[0].lifecycle.preStop.exec.command[2]
           pattern: 'find "\$WAL_DIR" -type f'
 
+  - it: does not take an error of the drain status for ready
+    template: templates/ingester-statefulset.yaml
+    set:
+      ingester.drainOnShutdown.enabled: true
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].lifecycle.preStop.exec.command[2]
+          pattern: '(?s)" 404"\*\) READY=unsupported ;;\s+\*\) READY=error ;;'
+      - matchRegex:
+          path: spec.template.spec.containers[0].lifecycle.preStop.exec.command[2]
+          pattern: '\[ "\$READY" = true \] \|\| \[ "\$READY" = unsupported \]'
+
   - it: flushes before it disables the node, because drain mode misses files written later
     template: templates/ingester-statefulset.yaml
     set:

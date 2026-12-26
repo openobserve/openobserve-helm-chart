@@ -210,16 +210,21 @@ spec:
                   MAX_WAIT=1000  # ~16 minutes (leave buffer for k8s)
                   while true; do
                     request PUT /node/flush >/dev/null
-                    READY=$(request GET /node/drain_status | grep -o '"readyForShutdown":[a-z]*' | cut -d: -f2)
+                    case "$(request GET /node/drain_status)" in
+                      *'"readyForShutdown":true'*) READY=true ;;
+                      *'"readyForShutdown":false'*) READY=false ;;
+                      "HTTP/1."?" 404"*) READY=unsupported ;;
+                      *) READY=error ;;  # an error or no answer, so not ready
+                    esac
                     PENDING=$(find "$WAL_DIR" -type f -size +0 | grep -cE '\.(wal|parquet|pack)$')
                     ELAPSED=$(($(date +%s) - START_TIME))
-                    log "${ELAPSED}s: readyForShutdown=${READY:-unknown} pendingFiles=$PENDING"
-                    if [ "$READY" != "false" ] && [ "$PENDING" -eq 0 ]; then
+                    log "${ELAPSED}s: readyForShutdown=$READY pendingFiles=$PENDING"
+                    if [ "$PENDING" -eq 0 ] && { [ "$READY" = true ] || [ "$READY" = unsupported ]; }; then
                       log "drain completed"
                       break
                     fi
                     if [ "$ELAPSED" -ge "$MAX_WAIT" ]; then
-                      log "WARNING: drain timed out, $PENDING files are left in $WAL_DIR"
+                      log "WARNING: drain timed out: readyForShutdown=$READY, $PENDING files are left in $WAL_DIR"
                       break
                     fi
                     sleep 5
