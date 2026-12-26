@@ -1,0 +1,40 @@
+suite: check-nats init container securityContext
+tests:
+  - it: renders no securityContext on check-nats by default
+    templates:
+      - templates/ingester-statefulset.yaml
+      - templates/querier-statefulset.yaml
+      - templates/alertquerier-statefulset.yaml
+      - templates/scheduler-statefulset.yaml
+      - templates/compactor-deployment.yaml
+      - templates/router-deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.initContainers[0].securityContext
+
+  - it: renders checkNats.securityContext on the querier check-nats container
+    template: templates/querier-statefulset.yaml
+    set:
+      checkNats.securityContext.allowPrivilegeEscalation: false
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].name
+          value: check-nats
+      - equal:
+          path: spec.template.spec.initContainers[0].securityContext.allowPrivilegeEscalation
+          value: false
+
+  - it: renders checkNats.securityContext on every check-nats container
+    templates:
+      - templates/ingester-statefulset.yaml
+      - templates/querier-statefulset.yaml
+      - templates/alertquerier-statefulset.yaml
+      - templates/scheduler-statefulset.yaml
+      - templates/compactor-deployment.yaml
+      - templates/router-deployment.yaml
+    set:
+      checkNats.securityContext.allowPrivilegeEscalation: false
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].securityContext.allowPrivilegeEscalation
+          value: false
