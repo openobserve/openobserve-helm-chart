@@ -502,7 +502,8 @@ statusPageDomains:
     httpPort: 80
   # Seconds the terminating pod keeps serving before it is told to stop. Must be longer than the
   # load balancer takes to remove a target, and at most 3600. The pod's
-  # terminationGracePeriodSeconds is set to this plus 30.
+  # terminationGracePeriodSeconds is set to this plus 30. Needs Kubernetes 1.30; on an older
+  # version there is no delay.
   preStopSeconds: 30
 
 certIssuer:

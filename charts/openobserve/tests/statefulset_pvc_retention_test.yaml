@@ -80,6 +80,16 @@ tests:
     asserts:
       - notExists:
           path: spec.template.spec.containers[0].lifecycle
+      - notExists:
+          path: spec.template.spec.volumes
+      - lengthEqual:
+          path: spec.template.spec.initContainers
+          count: 1
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts
+          value:
+            - name: data
+              mountPath: /data
 
   - it: renders the ingester preStop drain hook with autoscaling
     template: templates/ingester-statefulset.yaml
@@ -105,6 +115,92 @@ tests:
       - matchRegex:
           path: spec.template.spec.containers[0].lifecycle.preStop.exec.command[2]
           pattern: node/drain_status
+
+  - it: gives the drain hook its own shell, because the OpenObserve image has none
+    template: templates/ingester-statefulset.yaml
+    set:
+      ingester.drainOnShutdown.enabled: true
+      image.busybox.repository: registry.example.com/busybox
+      image.busybox.tag: "1"
+      securityContext.runAsNonRoot: true
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].lifecycle.preStop.exec.command[0]
+          value: /drain-tools/sh
+      - matchRegex:
+          path: spec.template.spec.containers[0].lifecycle.preStop.exec.command[2]
+          pattern: ^export PATH=/drain-tools\n
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].lifecycle.preStop.exec.command[2]
+          pattern: curl
+      - contains:
+          path: spec.template.spec.initContainers
+          content:
+            name: drain-tools
+            image: registry.example.com/busybox:1
+            securityContext:
+              runAsNonRoot: true
+            volumeMounts:
+              - name: drain-tools
+                mountPath: /drain-tools
+          any: true
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts
+          value:
+            - name: data
+              mountPath: /data
+            - name: drain-tools
+              mountPath: /drain-tools
+              readOnly: true
+      - equal:
+          path: spec.template.spec.volumes
+          value:
+            - name: drain-tools
+              emptyDir:
+                medium: Memory
+
+  - it: lets the drain hook wait for the files in the WAL, not only for the drain status
+    template: templates/ingester-statefulset.yaml
+    set:
+      ingester.drainOnShutdown.enabled: true
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].lifecycle.preStop.exec.command[2]
+          pattern: 'find "\$WAL_DIR" -type f'
+
+  - it: does not take an error of the drain status for ready
+    template: templates/ingester-statefulset.yaml
+    set:
+      ingester.drainOnShutdown.enabled: true
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].lifecycle.preStop.exec.command[2]
+          pattern: '(?s)" 404"\*\) READY=unsupported ;;\s+\*\) READY=error ;;'
+      - matchRegex:
+          path: spec.template.spec.containers[0].lifecycle.preStop.exec.command[2]
+          pattern: '\[ "\$READY" = true \] \|\| \[ "\$READY" = unsupported \]'
+
+  - it: flushes before it disables the node, because drain mode misses files written later
+    template: templates/ingester-statefulset.yaml
+    set:
+      ingester.drainOnShutdown.enabled: true
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].lifecycle.preStop.exec.command[2]
+          pattern: '(?s)PUT /node/flush.*PUT "/node/enable\?value=false".*PUT /node/flush'
+
+  - it: mounts the drain tools without persistence
+    template: templates/ingester-statefulset.yaml
+    set:
+      ingester.drainOnShutdown.enabled: true
+      ingester.persistence.enabled: false
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts
+          value:
+            - name: drain-tools
+              mountPath: /drain-tools
+              readOnly: true
 
   - it: keeps an explicit grace period with drainOnShutdown
     template: templates/ingester-statefulset.yaml

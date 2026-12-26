@@ -117,7 +117,9 @@ spec:
             failureThreshold: {{ .Values.probes.router.config.startupProbe.failureThreshold | default 3 }}
           {{- end }}
           {{- if $spd.enabled }}
-          {{- include "openobserve.statusPageDomainsLifecycle" $spd | nindent 10 }}
+          {{- with include "openobserve.statusPageDomainsLifecycle" (list $ $spd) }}
+          {{- . | nindent 10 }}
+          {{- end }}
           {{- end }}
           resources:
             {{- toYaml .Values.resources.router | nindent 12 }}

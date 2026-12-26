@@ -714,6 +714,38 @@ network policies.
   delete or set to `Enforce` every resource in `DryRun`: the older operator
   would write each of them as `Enforce`.
 
+### openobserve 1.3.1 / openobserve-standalone 1.3.1 — `preStop` hooks work with the OpenObserve image
+
+Both charts had `preStop` hooks that ran `/bin/sh`. The OpenObserve image has no shell, so the hooks failed with a
+`FailedPreStopHook` event and the pods stopped at once. With both features off (the default), only the chart
+version changes.
+
+**Ingester drain (openobserve)**, on with `autoscaling.ingester.enabled` or `ingester.drainOnShutdown.enabled`:
+
+- The hook now runs. It uses a copy of busybox that a new init container (`image.busybox`) puts in a small in-memory
+  volume. If you set your own `image.busybox`, use a busybox image that is static or built for glibc, as the default
+  is. Alpine does not work.
+- **Ingesters take longer to stop.** The hook waits until every file in the WAL is uploaded, not only until
+  `/node/drain_status` says ready, because that can be true while files are left. OpenObserve uploads small files
+  only when they are `config.ZO_MAX_FILE_RETENTION_TIME` seconds old, so with the default of 600 each ingester takes
+  about 10 minutes, one after the other in a rollout. Raise the timeout if you use `helm upgrade --wait`.
+  To make it faster, lower `ZO_MAX_FILE_RETENTION_TIME`; OpenObserve then stores more small files.
+- The hook gives up after 1000 seconds and logs how many files are left. Keep `ZO_MAX_FILE_RETENTION_TIME` below 900
+  and `ingester.terminationGracePeriodSeconds` at its default of 1200, above all with
+  `persistentVolumeClaimRetentionPolicy.whenScaled: Delete`.
+- **Known limit with OpenObserve Enterprise** (up to v1.3.0): its metrics upload can stop a moment too early and
+  leave the last seconds of metrics in the WAL. The hook then waits the full 1000 seconds and logs a warning. If the
+  volume stays, OpenObserve uploads them when the ingester starts again. With `whenScaled: Delete` they are lost.
+- **This upgrade itself does not drain:** the old pods still have the old hook. Their volumes stay, and the new pods
+  upload what is on them. Do not scale the ingesters down with `whenScaled: Delete` before the upgrade is complete.
+  That includes the `scale --replicas=0` step in the 1.3.0 entry below: set `whenScaled: Retain` first.
+- The hook writes its progress to the ingester log, in lines that start with `[drain]`.
+- `kubectl drain` needs `--delete-emptydir-data` for the ingester pods, because of the new volume.
+
+**Status page domains (both charts)**, on with `statusPageDomains.enabled`: the `preStopSeconds` delay now uses the
+Kubernetes `sleep` action, which needs Kubernetes 1.30. On an older version, or with `preStopSeconds: 0`, there is no
+delay. If you render with `helm template`, pass your version with `--kube-version`.
+
 ## Application upgrades
 
 For OpenObserve application upgrades (the `appVersion` / image tag), always consult the

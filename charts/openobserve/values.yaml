@@ -118,9 +118,13 @@ ingester:
   extraEnv: []
   podLabels: {}
   # -- Run the preStop drain hook without HPA autoscaling. Before the pod stops, the hook
-  # disables the node (PUT /node/enable?value=false) and waits for GET /node/drain_status to
-  # report it is ready (up to ~16 minutes), so a node drain, eviction or rollout does not cut
+  # disables the node (PUT /node/enable?value=false) and waits until every file in the WAL is
+  # uploaded (up to ~16 minutes), so a node drain, eviction or rollout does not cut
   # ingestion short. It is always on when autoscaling.ingester.enabled is true.
+  # OpenObserve uploads small files only when they are config.ZO_MAX_FILE_RETENTION_TIME seconds
+  # old, so with the default of 600 each ingester takes about 10 minutes to stop. A lower value
+  # makes it faster but stores more small files. Keep it below 900, or the hook gives up first.
+  # The hook runs a copy of image.busybox, because the OpenObserve image has no shell.
   # Enabling it changes the pod template, so the ingesters roll once.
   drainOnShutdown:
     enabled: false
@@ -134,7 +138,8 @@ ingester:
   # WARNING: the ingester volume holds the WAL. Only set `whenScaled: Delete` when the preStop
   # drain is enabled (autoscaling.ingester.enabled or drainOnShutdown.enabled) and
   # terminationGracePeriodSeconds is long enough for it to finish; otherwise data not yet
-  # uploaded is lost on every scale-down.
+  # uploaded is lost on every scale-down. Even then OpenObserve Enterprise can leave the last
+  # seconds of metrics in the WAL, see the 1.3.1 entry in UPGRADING.md.
   persistentVolumeClaimRetentionPolicy: {}
   headless:
     enabled: false
@@ -718,7 +723,8 @@ statusPageDomains:
     httpPort: 80
   # Seconds a terminating router pod keeps serving before it is told to stop. Must be longer
   # than the load balancer takes to remove a target, and at most 3600. The pod's
-  # terminationGracePeriodSeconds is set to this plus 30.
+  # terminationGracePeriodSeconds is set to this plus 30. Needs Kubernetes 1.30; on an older
+  # version there is no delay.
   preStopSeconds: 30
 
 certIssuer:
