@@ -714,6 +714,105 @@ network policies.
   delete or set to `Enforce` every resource in `DryRun`: the older operator
   would write each of them as `Enforce`.
 
+### o2-k8s-operator 0.6.0 — operator v2.5.0, status read-back and query validation
+
+- **Status read-back and query validation need operator v2.5.0 or later and
+  this chart's CRDs.** Both are on by default, so the upgrade changes what
+  the operator does without any new value:
+  - After each successful sync of an `Alert`, `SLO` or `Stream` in
+    `managementPolicy: Enforce`, the operator reads its live state from
+    OpenObserve into new status fields and a new `Healthy` condition, at
+    most every `config.statusReadback.intervalSeconds` (300). It lists each
+    kind once per organization, never once per resource, never writes to
+    OpenObserve and never changes `Ready`. A status is written only when a
+    live field or `Healthy` changed.
+  - The `Alert` and `SLO` webhooks check SQL and PromQL with OpenObserve's
+    parse-only endpoints, which run no search. A change whose query the
+    server calls invalid (`400`) is now refused at admission, where 0.5.0
+    admitted it and reported `Ready=False` on sync; a GitOps sync that
+    applies such a query fails there. For the query check, an unreachable
+    server, a `5xx`, `401`, `403` or `404` only warns, and an update that
+    keeps a query does not check it again. The `Alert` webhook's earlier
+    organization and destination checks still need the server, so while
+    OpenObserve is down an `Alert` is refused before its query is checked;
+    an `SLO` is admitted with a warning.
+  - With a pinned older `image.tag` or `image.digest`, which `--reuse-values`
+    keeps, the operator ignores the new settings: no `Healthy`, no live
+    fields, no query checks.
+  - With older CRDs (`crds.install=false`), the API server drops the new
+    status fields and `kubectl get` lacks the new columns; apply the
+    operator's v2.5.0 `crds.yaml` release asset first.
+
+  Refresh the repository, name the chart version, move the image with it,
+  and wait for the rollout:
+
+  ```bash
+  helm repo update openobserve
+  helm upgrade o2-k8s-operator openobserve/o2-k8s-operator --version 0.6.0 -n o2operator --reuse-values \
+    --set image.tag=v2.5.0 --set-string image.digest=
+  kubectl -n o2operator rollout status deployment -l app.kubernetes.io/instance=o2-k8s-operator,app.kubernetes.io/part-of=o2-k8s-operator --timeout=5m
+  ```
+
+  To keep 0.5.0's behaviour, add both
+  `--set config.statusReadback.enabled=false --set webhook.validateQueries=false`
+  to that upgrade. Each flag alone turns off only its own feature:
+  `config.statusReadback.enabled=false` stops read-back and leaves query
+  validation on, and `webhook.validateQueries=false` stops query validation
+  and leaves read-back on. To pin by digest, or to follow
+  the chart's `appVersion`, change the `image.digest` or `image.tag` flag as
+  described for 0.2.0.
+- **`--reuse-values` keeps the 0.5.0 values, which lack the new keys**; an
+  absent `config.statusReadback.enabled`, `config.statusReadback.intervalSeconds`
+  or `webhook.validateQueries` renders the operator default (`true`, `300`,
+  `true`), as does an explicit `null`.
+- **A firing `Alert` is `Healthy=False`** (reason `Firing`); `Ready` stays
+  `True`. A monitor or `kubectl wait --for=condition=Ready` that reads only
+  `Ready` sees no change. Argo CD reads `Healthy` only with the health check
+  in the operator's
+  [Live status guide](https://github.com/openobserve/o2-k8s-operator/blob/main/docs/guides/live-status.md),
+  which then shows a firing `Alert`, and its application, as `Degraded`.
+- **Cost.** Each interval costs one `GET` per organization for alerts, one
+  for SLOs and one per stream type, shared by every resource for 30 seconds
+  and limited by `config.rateLimit`, plus a status write per resource whose
+  live state changed. All the query checks of one admission review share one
+  4-second budget, and after a check the server does not answer the rest
+  are not sent; keep `webhook.timeoutSeconds` at 10 or more, since with
+  `failurePolicy: Fail` a review that times out refuses the change.
+- **A `config.extraEnv` entry `STATUS_READBACK_ENABLED`,
+  `STATUS_READBACK_INTERVAL_SECONDS` or `VALIDATE_QUERIES`, which chart 0.5.0
+  accepted, overrides the matching value** and is written once, as given, so
+  a stored entry does not stop the upgrade. `--reuse-values` cannot remove
+  one: Helm keeps the stored entry even when `--set` gives it `null`. Remove
+  the entries with `--reset-then-reuse-values` (Helm 3.14 or later), which
+  lays the stored values over this chart's defaults and honours the `null`:
+
+  ```bash
+  helm upgrade o2-k8s-operator openobserve/o2-k8s-operator --version 0.6.0 -n o2operator --reset-then-reuse-values \
+    --set config.extraEnv.VALIDATE_QUERIES=null --set config.extraEnv.STATUS_READBACK_INTERVAL_SECONDS=null \
+    --set config.extraEnv.STATUS_READBACK_ENABLED=null
+  kubectl -n o2operator rollout status deployment -l app.kubernetes.io/instance=o2-k8s-operator,app.kubernetes.io/part-of=o2-k8s-operator --timeout=5m
+  ```
+
+  With an older Helm, export the stored values, delete the entries and
+  upgrade from that file with `--reset-values`:
+
+  ```bash
+  helm get values o2-k8s-operator -n o2operator -o yaml > o2-values.yaml
+  yq -i 'del(.config.extraEnv.VALIDATE_QUERIES, .config.extraEnv.STATUS_READBACK_INTERVAL_SECONDS, .config.extraEnv.STATUS_READBACK_ENABLED)' o2-values.yaml
+  helm upgrade o2-k8s-operator openobserve/o2-k8s-operator --version 0.6.0 -n o2operator --reset-values -f o2-values.yaml
+  kubectl -n o2operator rollout status deployment -l app.kubernetes.io/instance=o2-k8s-operator,app.kubernetes.io/part-of=o2-k8s-operator --timeout=5m
+  ```
+
+  Either way every other stored value stays; add the `--set` flags of a
+  value you want to change to the same upgrade.
+- **RBAC is unchanged.** Read-back uses the existing `*/status` update grant.
+- **Before rolling back** to chart 0.5.0 or an operator older than v2.5.0,
+  upgrade once with `--set config.statusReadback.enabled=false` and let each
+  `Alert`, `SLO` and `Stream` reconcile: that removes `Healthy` and the live
+  fields, which an older operator would leave stale in the status. A stored
+  `config.extraEnv` `STATUS_READBACK_ENABLED` overrides that flag; remove it
+  in the same upgrade as shown above.
+
 ## Application upgrades
 
 For OpenObserve application upgrades (the `appVersion` / image tag), always consult the
