@@ -11,8 +11,8 @@ rbac:
   secretsClusterWide: false
   # Every namespace whose Secrets the operator reads: each one holding a Config (credentials and CA Secrets), and
   # each one whose resources name a Secret of their own namespace (Synthetic auth.secretRef, OncallTeam emailFrom,
-  # StatusPage passwordSecretRef, tokenSecretRef), including namespaces that use a Config shared through
-  # allowedNamespaces. Reads elsewhere are forbidden.
+  # StatusPage passwordSecretRef, Destination headersFrom, tokenSecretRef), including namespaces that use a Config
+  # shared through allowedNamespaces. Reads elsewhere are forbidden.
   secretNamespaces:
     - team-a
     - team-b

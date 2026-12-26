@@ -39,8 +39,8 @@ rbac:
   # -- With secretsClusterWide false: namespaces whose Secrets the operator reads. Each gets a Role and RoleBinding
   # <fullname>-secrets granting get on Secrets. List every namespace holding a Config, and every namespace whose
   # resources name a Secret there (Synthetic auth.secretRef, OncallTeam emailFrom, StatusPage passwordSecretRef,
-  # tokenSecretRef), including those using a Config shared through allowedNamespaces. A read elsewhere fails with a
-  # forbidden error.
+  # Destination headersFrom, tokenSecretRef), including those using a Config shared through allowedNamespaces. A read
+  # elsewhere fails with a forbidden error.
   secretNamespaces: []
   # -- Bind create and update on Secrets (<fullname>-secrets-write; cluster-wide, or per secretNamespaces like the read
   # grant). Off by default (least privilege). Kinds that store a token in a Secret they create and own need it: FleetToken
@@ -83,7 +83,7 @@ config:
   maxResponseBytes: 67108864
   # -- O2OPERATOR_LOG_LEVEL: error, info, debug, debug2, or an integer verbosity.
   logLevel: info
-  # Reconcile workers per controller.
+  # Reconcile workers per controller, each from 1 to 2^53 - 1: Helm reads a values file as float64, which is inexact above.
   concurrency:
     # -- ALERT_CONTROLLER_CONCURRENCY
     alert: 1

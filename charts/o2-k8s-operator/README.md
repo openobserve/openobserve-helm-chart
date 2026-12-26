@@ -24,8 +24,8 @@ until `config.orgKinds` or `config.identityKinds` enables them.
 The chart version is the chart's own semver and moves independently of the
 operator release it installs (`appVersion`).
 
-`StatusPage` and `StatusPageDomain` need operator v2.1.0 or later, which is
-the chart's `appVersion`. The chart renders their CRDs, RBAC and webhook
+`StatusPage` and `StatusPageDomain` need operator v2.1.0 or later, and the
+chart's `appVersion` is v2.4.0. The chart renders their CRDs, RBAC and webhook
 entries whatever the image, and an older operator has neither a webhook handler
 nor a controller for them: with `webhook.failurePolicy: Fail` every create and
 update of either kind is refused, and with `Ignore` or the webhook off they are
@@ -33,6 +33,25 @@ admitted unchecked and never synced. A pinned `image.tag` must be v2.1.0 or
 later, and a pinned `image.digest`, which wins over the tag, must be such a
 release's; `helm upgrade --reuse-values` keeps both. The install notes warn
 while the tag is older.
+
+`Destination` `headersFrom` needs operator v2.3.0 or later: it reads header
+values from Secrets, and an older operator ignores the field and writes the
+destination without those headers. Each Secret it names must be in the
+destination's namespace and carry the label
+`openobserve.ai/destination-headers=true`; the operator sends no other Secret
+as a header. See
+[UPGRADING.md](../../UPGRADING.md#o2-k8s-operator-040--operator-v230-destination-headersfrom).
+
+`managementPolicy: DryRun` needs operator v2.4.0 or later and this chart's
+CRDs, installed together: in `DryRun` the operator writes nothing to
+OpenObserve and records a best-effort plan of what `Enforce` would change in
+`status.plannedChanges`. With only one of them, a `DryRun` resource is written
+to OpenObserve. A pinned older `image.tag` or `image.digest`, which
+`helm upgrade --reuse-values` keeps, runs an operator that writes every
+`DryRun` resource as `Enforce`, and old CRDs can prune the field. Upgrade with the chart version
+named, as below, and move a pin with it. An omitted policy is `Enforce`. RBAC
+is unchanged. See
+[UPGRADING.md](../../UPGRADING.md#o2-k8s-operator-050--operator-v240-managementpolicy-dryrun).
 
 ## Install
 
@@ -65,14 +84,22 @@ name that does not start with a letter gets the prefix `o2-` (release `ops.eu`:
 ## Upgrade
 
 ```bash
-helm repo update
-helm upgrade o2-k8s-operator openobserve/o2-k8s-operator \
+helm repo update openobserve
+helm upgrade o2-k8s-operator openobserve/o2-k8s-operator --version 0.5.0 \
   --namespace o2operator --reuse-values
+kubectl -n o2operator rollout status deployment -l app.kubernetes.io/instance=o2-k8s-operator,app.kubernetes.io/part-of=o2-k8s-operator --timeout=5m
 ```
 
+- `--version` names the chart this README describes, so an index that was
+  not refreshed fails the upgrade instead of keeping the older chart's CRDs.
 - The image defaults to the chart's `appVersion`, so upgrading the chart
-  upgrades the operator. See [UPGRADING.md](../../UPGRADING.md) for chart
-  versions that need manual steps.
+  upgrades the operator; a pinned `image.tag` or `image.digest` stays. See
+  [UPGRADING.md](../../UPGRADING.md) for chart versions that need manual
+  steps.
+- Wait for `kubectl rollout status` before applying a kind or field the new
+  release adds: until the rollout ends, old pods still answer the webhook
+  Service and refuse or ignore it. The selector names the release, so it
+  finds the Deployment whatever `nameOverride` or `fullnameOverride` is.
 - A change to any `config.*` value rolls the pods: the pod template carries a
   checksum of the ConfigMap, because the operator reads its settings only at
   start.
@@ -117,6 +144,9 @@ helm uninstall o2-k8s-operator --namespace o2operator
 
 What a delete leaves in OpenObserve:
 
+- A resource in `managementPolicy: DryRun` deletes nothing, whatever the
+  rules below say; set it to `Enforce` and wait for `Ready` first if its
+  object should go.
 - A `Stream` keeps the stream and its data unless its `spec.deletionPolicy` is
   `Delete`. Set that first to drop the data.
 - A `Folder` (once empty), `SavedView`, `CompositeAlert`, `SLO`, `Synthetic`
@@ -171,7 +201,7 @@ The operator reads Secrets in two places, so `rbac.secretNamespaces` must list b
 | Namespace | Secrets read there |
 |---|---|
 | each namespace that holds a `Config` | the `Config`'s credentials Secret and `caBundleSecretRef` |
-| each namespace whose resources name a Secret of their own, including namespaces that use a `Config` shared through `allowedNamespaces` | `Synthetic` `auth.secretRef` (and the Secrets its cookies and variables name), `OncallTeam` `emailFrom`, `StatusPage` `passwordSecretRef`, and the `tokenSecretRef` of `IngestionToken`, `OpenObserveServiceAccount`, `IncidentIntegration` and `FleetToken` |
+| each namespace whose resources name a Secret of their own, including namespaces that use a `Config` shared through `allowedNamespaces` | `Synthetic` `auth.secretRef` (and the Secrets its cookies and variables name), `OncallTeam` `emailFrom`, `StatusPage` `passwordSecretRef`, `Destination` `headersFrom` (only Secrets labelled `openobserve.ai/destination-headers=true`), and the `tokenSecretRef` of `IngestionToken`, `OpenObserveServiceAccount`, `IncidentIntegration` and `FleetToken` |
 
 Writing Secrets is off by default (least privilege). The kinds that store a
 token in a Secret they create and own need it:
@@ -228,8 +258,9 @@ helm upgrade o2-k8s-operator openobserve/o2-k8s-operator -n o2operator --reuse-v
 ```
 
 A `Config` in a namespace that is not listed, or a resource that names a Secret
-in such a namespace (for example a `Synthetic`, or a `StatusPage` with a
-`passwordSecretRef`, using a `Config` shared through `allowedNamespaces`), goes
+in such a namespace (for example a `Synthetic`, a `StatusPage` with a
+`passwordSecretRef`, or a `Destination` with `headersFrom`, using a `Config`
+shared through `allowedNamespaces`), goes
 `Ready=False` with a `forbidden` error; add the namespace and upgrade. The plain-manifest install
 reaches the same state with a RoleBinding per namespace in place of the
 cluster-wide binding; see
@@ -267,7 +298,7 @@ that no Secret access is bound cluster-wide.
 | `config.orgKindsObserveOnly` | `false` | `O2_ORG_KINDS_OBSERVE_ONLY`: force Observe mode on every org kind (the singletons only read, the fleet kinds write nothing) |
 | `config.maxResponseBytes` | `67108864` | `O2_MAX_RESPONSE_BYTES`; must be set (`null` is refused) |
 | `config.logLevel` | `info` | `O2OPERATOR_LOG_LEVEL`: `error`, `info`, `debug`, `debug2` or an integer |
-| `config.concurrency.{alert,template,destination,pipeline,function,config,dashboard,promrule,folder,stream,savedView,compositeAlert,slo,synthetic,anomalyAlert,downtime,regexPattern,streamPatternAssociation,oncallTeam,oncallOwnershipRule,incidentIntegration,statusPage,statusPageDomain}` | `1` | `*_CONTROLLER_CONCURRENCY`; an absent or `null` key, such as a new one after `helm upgrade --reuse-values`, also gives `1`. `--reuse-values` keeps a stored count even when `--set` gives `null`, so reset one with `1`. A `config.extraEnv` entry `STATUSPAGE_CONTROLLER_CONCURRENCY` or `STATUSPAGEDOMAIN_CONTROLLER_CONCURRENCY` overrides `statusPage` or `statusPageDomain` |
+| `config.concurrency.{alert,template,destination,pipeline,function,config,dashboard,promrule,folder,stream,savedView,compositeAlert,slo,synthetic,anomalyAlert,downtime,regexPattern,streamPatternAssociation,oncallTeam,oncallOwnershipRule,incidentIntegration,statusPage,statusPageDomain}` | `1` | `*_CONTROLLER_CONCURRENCY`, from 1 to 9007199254740991 (2^53 - 1, the largest integer a values file, which Helm reads as float64, holds exactly; `--set` keeps integers, but the bound is the same for both); an absent or `null` key, such as a new one after `helm upgrade --reuse-values`, also gives `1`. `--reuse-values` keeps a stored count even when `--set` gives `null`, so reset one with `1`. A `config.extraEnv` entry `STATUSPAGE_CONTROLLER_CONCURRENCY` or `STATUSPAGEDOMAIN_CONTROLLER_CONCURRENCY` overrides `statusPage` or `statusPageDomain` |
 | `config.rateLimit.rps` | `10` | `O2_RATE_LIMIT_RPS`, per OpenObserve endpoint |
 | `config.rateLimit.burst` | `20` | `O2_RATE_LIMIT_BURST` |
 | `config.http.timeout` | `30s` | `O2_HTTP_TIMEOUT` |
@@ -316,7 +347,7 @@ The plain-manifest install keeps working and will be deprecated in a future
 release. The two installs name their objects differently and Helm cannot adopt
 objects it did not create, so remove the manifest install's operator objects
 (keeping the CRDs and namespace), let Helm adopt the CRDs, and install the
-chart, whose `appVersion` (v2.1.0) serves the adopted `StatusPage` and
+chart, whose `appVersion` (v2.4.0) serves the adopted `StatusPage` and
 `StatusPageDomain` CRDs; an `image.tag` you set must be v2.1.0 or later. The steps are in [UPGRADING.md](../../UPGRADING.md#o2-k8s-operator-010--new-chart)
 and in the operator's
 [Upgrading guide](https://github.com/openobserve/o2-k8s-operator/blob/main/docs/guides/upgrading.md#moving-from-the-manifests-to-helm).
@@ -328,7 +359,7 @@ source of truth) and are copied into `templates/crds/` by
 `scripts/sync-crds.sh`, which needs [yq](https://github.com/mikefarah/yq) v4:
 
 ```bash
-charts/o2-k8s-operator/scripts/sync-crds.sh v2.1.0             # a released operator tag, fetched from GitHub
+charts/o2-k8s-operator/scripts/sync-crds.sh v2.4.0             # a released operator tag, fetched from GitHub
 charts/o2-k8s-operator/scripts/sync-crds.sh ../o2-k8s-operator # an operator checkout
 ```
 
@@ -339,9 +370,9 @@ that it did not generate.
 
 For each new operator release:
 
-1. Set `appVersion` in `Chart.yaml` to the operator tag (for example `"v2.1.0"`),
+1. Set `appVersion` in `Chart.yaml` to the operator tag (for example `"v2.4.0"`),
    only once that release's image is public: `docker manifest inspect
-   ghcr.io/openobserve/o2-k8s-operator:v2.1.0` must succeed without logging in.
+   ghcr.io/openobserve/o2-k8s-operator:v2.4.0` must succeed without logging in.
 2. Run `scripts/sync-crds.sh <tag>` and review the CRD diff.
 3. Mirror any change to the operator's `manifests/02-rbac.yaml`,
    `manifests/04-webhook.yaml`, `manifests/02-configmap.yaml` (new settings) or
@@ -351,6 +382,7 @@ For each new operator release:
    missed RBAC or webhook change fails there.
 4. Bump `version` in `Chart.yaml`: patch for CRD or image-only changes, minor
    for new values, major for anything that breaks existing values or names.
+   Move the `--version` of the [Upgrade](#upgrade) command to it.
 5. Add an entry to [UPGRADING.md](../../UPGRADING.md) when the upgrade needs a
    manual step (for example a CRD change that needs `crds.install=true`, or a
    renamed value).

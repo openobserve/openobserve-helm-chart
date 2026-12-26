@@ -6,11 +6,11 @@ image:
   oss:
     repository: o2cr.ai/openobserve/openobserve
     # Overrides the image tag whose default is the chart appVersion.
-    tag: "v1.1.2"
+    tag: "v1.3.0"
   enterprise:
     repository: o2cr.ai/openobserve/openobserve-enterprise
     # Overrides the image tag whose default is the chart appVersion.
-    tag: "v1.1.2"
+    tag: "v1.3.0"
   reportserver:
     repository: o2cr.ai/openobserve/report-server
     tag: "v0.11.4"
@@ -19,7 +19,7 @@ image:
     tag: 1.36.1
   o2ai:
     repository: ghcr.io/openobserve/o2-ai
-    tag: "v1.1.0"
+    tag: "v1.3.0"
   pullPolicy: IfNotPresent
 
 imagePullSecrets: []
@@ -886,7 +886,7 @@ resources:
       memory: "256Mi"
       cpu: "250m"
     limits:
-      memory: "512Mi"
+      memory: "2Gi"
       cpu: "500m"
 
 # Autoscaling is set per component below. The old top-level autoscaling.enabled is no longer read.
@@ -1325,6 +1325,13 @@ enterprise:
       O2_MCP_CONTENT_VALIDATION_ENABLED: "true"
       O2_MCP_CONTENT_VALIDATION_MODE: "hybrid"
       O2_MCP_RESPONSE_VALIDATION_ENABLED: "true"
+      # Seconds to wait for the guards. Released O2 AI images download a plugin at every start,
+      # which can take longer than their built-in 90s wait.
+      O2_OPENCODE_GUARD_BANNER_TIMEOUT: "600"
+      # Seconds to wait for opencode to start. O2 AI's own default of 20s is too short on a slow CPU.
+      O2_OPENCODE_START_TIMEOUT: "120"
+      # Runs opencode's bash commands in a sandbox. With "false", O2 AI cannot run bash at all.
+      O2_OPENCODE_BASH_SANDBOX: "true"
     extraEnv: []
     cliConfig: {}  # Leave empty to use built-in defaults. Override to customize available CLI commands.
     clusterAccess:
@@ -1558,6 +1565,16 @@ probes:
   o2ai:
     enabled: true
     config:
+      # /health answers only once O2 AI has loaded its guards, which can take minutes on a slow node.
+      # The budget of about 810s is longer than O2_OPENCODE_START_TIMEOUT=120 plus O2_OPENCODE_GUARD_BANNER_TIMEOUT=600.
+      startupProbe:
+        httpGet:
+          path: /health
+          port: 8000
+        initialDelaySeconds: 10
+        periodSeconds: 10
+        timeoutSeconds: 5
+        failureThreshold: 80
       readinessProbe:
         httpGet:
           path: /health

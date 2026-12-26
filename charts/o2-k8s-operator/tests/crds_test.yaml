@@ -29,6 +29,17 @@ tests:
       - notMatchRegex:
           path: spec.versions[*].additionalPrinterColumns[*].jsonPath
           pattern: \[\*\]
+  - it: renders spec.managementPolicy with Enforce and DryRun, and status.plannedChanges, on every kind
+    asserts:
+      - contains:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.managementPolicy.enum
+          content: Enforce
+      - contains:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.managementPolicy.enum
+          content: DryRun
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.status.properties.plannedChanges.required
+          value: [action]
   - it: names each CRD after its file
     template: templates/crds/o2prometheusrulebindings.yaml
     asserts:

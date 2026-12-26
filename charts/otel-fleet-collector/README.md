@@ -29,6 +29,62 @@ A release runs **one** of the two. It enrols with one fleet enrollment token, an
 collector in a fleet runs the same configuration, so agents and gateways are two fleets and
 two releases, each with its own token. Enabling both in one release fails at render time.
 
+### Sending agent metrics through one gateway
+
+The pipelines come from Fleet management, so the agent fleet and the gateway fleet each need their
+own configuration. Install the gateway first, then the agents (see [Install](#install)).
+
+Configuration of the **gateway fleet**. Give the gateway a memory limit (`gateway.resources`) above
+`limit_mib`:
+
+```yaml
+receivers:
+  otlp:
+    protocols:
+      grpc: { endpoint: "0.0.0.0:4317" }
+      http: { endpoint: "0.0.0.0:4318" }
+processors:
+  memory_limiter: { check_interval: 1s, limit_mib: 1024, spike_limit_mib: 256 }
+exporters:
+  otlphttp/openobserve:
+    endpoint: "${env:O2_ENDPOINT}"
+    headers:
+      Authorization: "${env:O2_TOKEN}"
+    sending_queue:
+      batch: {}
+service:
+  pipelines:
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter]
+      exporters: [otlphttp/openobserve]
+```
+
+In the configuration of the **agent fleet**, add the gateway as an exporter and use it in the
+metrics pipeline. The rest stays as it is; see
+[Kubernetes metadata on pod logs](#kubernetes-metadata-on-pod-logs) for the receivers.
+
+```yaml
+exporters:
+  # The gateway's Service: <gateway release>.<namespace>.svc
+  otlphttp/gateway:
+    endpoint: "http://otel-fleet-collector-gateway.openobserve-collector.svc:4318"
+service:
+  pipelines:
+    metrics:
+      exporters: [otlphttp/gateway]
+```
+
+Add Kubernetes labels such as `k8s.node.name` on the agents. A `k8sattributes` processor in the
+gateway pipeline would label node metrics with the pod that sent them, which is the agent.
+
+**Merging metric labels.** The label merge of the Telemetry Advisor (OpenObserve Enterprise) needs
+every sender of the metric to pass through one collector. Fleet management does not set this up:
+
+- Configure the two fleets as above first, and keep `gateway.replicas: 1`.
+- Save the merge to the configuration of the gateway fleet. The Advisor refuses a configuration
+  that more than one collector runs, such as that of an agent fleet on several nodes.
+
 ### Multiple gateway replicas
 
 Every gateway replica runs the gateway fleet's configuration:
