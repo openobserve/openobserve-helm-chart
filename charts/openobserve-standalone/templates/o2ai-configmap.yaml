@@ -11,28 +11,19 @@ metadata:
   labels:
     {{- include "openobserve.labels" . | nindent 4 }}
 data:
+  O2_AI_HOST: {{ .Values.enterprise.o2ai.config.O2_AI_HOST | quote }}
+  O2_AI_PORT: {{ .Values.enterprise.o2ai.config.O2_AI_PORT | quote }}
+  O2_AI_LOG_LEVEL: {{ .Values.enterprise.o2ai.config.O2_AI_LOG_LEVEL | quote }}
+  ADK_ENABLE_JSON_SCHEMA_FOR_FUNC_DECL: {{ .Values.enterprise.o2ai.config.ADK_ENABLE_JSON_SCHEMA_FOR_FUNC_DECL | quote }}
   O2_TOOL_API_URL: http://{{ include "openobserve.fullname" . }}.{{ .Release.Namespace }}.svc.{{ .Values.clusterDomain }}:{{ .Values.service.http_port }}/api/default/mcp
+  O2_AI_MODEL: {{ .Values.enterprise.o2ai.config.O2_AI_MODEL | quote }}
+  O2_MCP_VALIDATION_ENABLED: {{ .Values.enterprise.o2ai.config.O2_MCP_VALIDATION_ENABLED | quote }}
+  O2_MCP_VALIDATION_RETRY: {{ .Values.enterprise.o2ai.config.O2_MCP_VALIDATION_RETRY | quote }}
+  O2_MCP_CONTENT_VALIDATION_ENABLED: {{ .Values.enterprise.o2ai.config.O2_MCP_CONTENT_VALIDATION_ENABLED | quote }}
+  O2_MCP_CONTENT_VALIDATION_MODE: {{ .Values.enterprise.o2ai.config.O2_MCP_CONTENT_VALIDATION_MODE | quote }}
+  O2_MCP_RESPONSE_VALIDATION_ENABLED: {{ .Values.enterprise.o2ai.config.O2_MCP_RESPONSE_VALIDATION_ENABLED | quote }}
   O2_OPENCODE_GUARD_BANNER_TIMEOUT: {{ .Values.enterprise.o2ai.config.O2_OPENCODE_GUARD_BANNER_TIMEOUT | default "600" | quote }}
   O2_OPENCODE_START_TIMEOUT: {{ .Values.enterprise.o2ai.config.O2_OPENCODE_START_TIMEOUT | default "120" | quote }}
-  {{- /* Every other key that has a value. Skipped: the keys set above and below, and the four the Deployment takes from the Secret. */}}
-  {{- $skip := list
-        "O2_TOOL_API_URL"
-        "O2_OPENCODE_GUARD_BANNER_TIMEOUT"
-        "O2_OPENCODE_START_TIMEOUT"
-        "O2_AI_GATEWAY_ENABLED"
-        "O2_AI_GATEWAY_URL"
-        "O2_AI_PROVIDER"
-        "O2_AI_API_KEY"
-        "O2_MCP_USERNAME"
-        "O2_MCP_PASSWORD"
-        "O2_INTERNAL_API_SECRET"
-  }}
-  {{- range $key, $val := .Values.enterprise.o2ai.config }}
-  {{- if not (or (has $key $skip) (has $val (list nil ""))) }}
-  {{- /* toJson keeps a large number such as 1000000 from printing as 1e+06. */}}
-  {{ $key }}: {{ ternary $val (toJson $val) (kindIs "string" $val) | quote }}
-  {{- end }}
-  {{- end }}
   {{- if .Values.aiGateway.enabled }}
   # Flow 1: Existing AI Gateway enabled
   # SRE agent routes requests through the specified gateway

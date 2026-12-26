@@ -411,21 +411,6 @@ and identity-bound AI actions. With O2 AI off, this change has no effect.
 - **OpenObserve image older than v1.1.0:** it does not send the secret, so incident root-cause analysis
   (`sre-rca`) gets 401 from O2 AI. Upgrade the image together with the chart.
 
-### openobserve 1.1.27 / openobserve-standalone 1.1.17 — every key in `enterprise.o2ai.config` reaches O2 AI
-
-The chart used to pass only a fixed list of keys from `enterprise.o2ai.config` to O2 AI and drop the rest without an
-error. It now passes every key that has a value. Default values need no action. The pods
-restart once, as on any chart version bump.
-
-- Keys you added earlier that had no effect start to apply on this upgrade. Check them first.
-- A key with a null or empty value is left out, so O2 AI uses its own default.
-- Do not put secrets here: this map becomes a ConfigMap in plain text. `O2_AI_API_KEY`, `O2_MCP_USERNAME`,
-  `O2_MCP_PASSWORD` and `O2_INTERNAL_API_SECRET` are still ignored here: set them under `auth` (the last one as
-  `auth.O2_AI_INTERNAL_SECRET`). Set any other secret in `enterprise.o2ai.extraEnv` with `valueFrom.secretKeyRef`.
-- If a key is set in both `config` and `extraEnv`, `extraEnv` still wins.
-- These work as before: the chart computes `O2_TOOL_API_URL` and ignores a value set in `config`, and it leaves out
-  `O2_AI_PROVIDER` when a gateway is used.
-
 ### o2-k8s-operator 0.1.0 — new chart
 
 The [OpenObserve Kubernetes operator](https://github.com/openobserve/o2-k8s-operator)
