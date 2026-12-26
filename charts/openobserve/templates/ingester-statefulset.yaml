@@ -103,6 +103,25 @@ spec:
             done;
           ']
          {{- end }} 
+        {{- if $ingesterDrain }}
+        {{- /* The OpenObserve image has no shell or other tools, so the drain hook brings its own. */}}
+        - name: drain-tools
+          image: {{ .Values.image.busybox.repository }}:{{ .Values.image.busybox.tag }}
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            limits:
+              cpu: 50m
+              memory: 50Mi
+          command:
+            - /bin/sh
+            - -c
+            - cp /bin/busybox /drain-tools/ && /drain-tools/busybox --install -s /drain-tools
+          volumeMounts:
+            - name: drain-tools
+              mountPath: /drain-tools
+        {{- end }}
       containers:
         - name: {{ .Chart.Name }}-ingester
           securityContext:
@@ -153,93 +172,58 @@ spec:
             preStop:
               exec:
                 command:
-                - /bin/sh
+                - /drain-tools/sh
                 - -c
                 - |
-                  echo "=========================================="
-                  echo "PreStop Hook Started: $(date)"
-                  echo "Pod: $HOSTNAME"
-                  echo "=========================================="
+                  export PATH=/drain-tools
+                  # Kubernetes keeps no output of a hook, so write to the container log
+                  if [ -w /proc/1/fd/1 ]; then exec >/proc/1/fd/1 2>&1; fi
+                  log() { echo "[drain] $(date -u +%Y-%m-%dT%H:%M:%SZ) $*"; }
 
-                  # Get credentials from environment
-                  USER_EMAIL="$ZO_ROOT_USER_EMAIL"
-                  USER_PASSWORD="$ZO_ROOT_USER_PASSWORD"
-                  AUTH_HEADER=$(echo -n "${USER_EMAIL}:${USER_PASSWORD}" | base64)
-                  PORT="${ZO_HTTP_PORT:-5080}"
+                  export AUTH=$(printf '%s:%s' "$ZO_ROOT_USER_EMAIL" "$ZO_ROOT_USER_PASSWORD" | base64 | tr -d '\n')
+                  BASE_URI="${ZO_BASE_URI%/}"
+                  WAL_DIR="${ZO_DATA_WAL_DIR:-${ZO_DATA_DIR%/}/wal}"
 
-                  # Step 1: Disable the node (triggers drain mode)
-                  echo "[$(date)] Step 1: Calling PUT /node/enable?value=false to disable node..."
-                  DISABLE_RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" \
-                    -X PUT "http://localhost:${PORT}/node/enable?value=false" \
-                    -H "Authorization: Basic ${AUTH_HEADER}")
+                  # request METHOD PATH: prints the raw HTTP response. busybox wget cannot send a PUT.
+                  request() {
+                    nc 127.0.0.1 "${ZO_HTTP_PORT:-5080}" -e sh -c \
+                      'printf "%s %s HTTP/1.0\r\nHost: localhost\r\nAuthorization: Basic %s\r\nContent-Length: 0\r\n\r\n" "$1" "$2" "$AUTH"; cat >&9' \
+                      sh "$1" "${BASE_URI}$2" 9>&1
+                  }
 
-                  HTTP_CODE=$(echo "$DISABLE_RESPONSE" | grep "HTTP_CODE:" | cut -d: -f2)
-                  BODY=$(echo "$DISABLE_RESPONSE" | grep -v "HTTP_CODE:")
+                  # Step 1: write what is in memory to files before drain mode starts. In drain mode the
+                  # upload jobs stop as soon as they see no files, and would miss files written later.
+                  request PUT /node/flush >/dev/null
+                  sleep 3  # longer than ZO_MEM_PERSIST_INTERVAL
 
-                  echo "[$(date)] Response (HTTP $HTTP_CODE): $BODY"
+                  # Step 2: disable the node, so it gets no new data
+                  RESPONSE=$(request PUT "/node/enable?value=false")
+                  case "$RESPONSE" in
+                    "HTTP/1."?" 200"*) log "node disabled" ;;
+                    *) log "ERROR: failed to disable the node: $RESPONSE"; exit 1 ;;
+                  esac
 
-                  if [ "$HTTP_CODE" != "200" ]; then
-                    echo "[$(date)] ERROR: Failed to disable node"
-                    exit 1
-                  fi
-
-                  echo "[$(date)] ✓ Node disabled - drain mode activated"
-                  echo ""
-
-                  # Step 2: Poll drain status until ready for shutdown
-                  echo "[$(date)] Step 2: Monitoring drain status via GET /node/drain_status..."
-
+                  # Step 3: flush what came in since then and wait until all files are uploaded.
+                  # Look at the WAL itself: drain_status can say ready while files are left, and
+                  # only OpenObserve Enterprise has it.
                   START_TIME=$(date +%s)
                   MAX_WAIT=1000  # ~16 minutes (leave buffer for k8s)
-                  POLL_INTERVAL=5
-
                   while true; do
-                    CURRENT_TIME=$(date +%s)
-                    ELAPSED=$((CURRENT_TIME - START_TIME))
-
-                    if [ $ELAPSED -ge $MAX_WAIT ]; then
-                      echo "[$(date)] WARNING: Drain timeout after ${ELAPSED}s"
-                      echo "[$(date)] Exiting to allow Kubernetes to terminate pod"
+                    request PUT /node/flush >/dev/null
+                    READY=$(request GET /node/drain_status | grep -o '"readyForShutdown":[a-z]*' | cut -d: -f2)
+                    PENDING=$(find "$WAL_DIR" -type f -size +0 | grep -cE '\.(wal|parquet|pack)$')
+                    ELAPSED=$(($(date +%s) - START_TIME))
+                    log "${ELAPSED}s: readyForShutdown=${READY:-unknown} pendingFiles=$PENDING"
+                    if [ "$READY" != "false" ] && [ "$PENDING" -eq 0 ]; then
+                      log "drain completed"
                       break
                     fi
-
-                    # Call drain_status API
-                    STATUS=$(curl -s "http://localhost:${PORT}/node/drain_status" \
-                      -H "Authorization: Basic ${AUTH_HEADER}")
-
-                    if [ $? -ne 0 ]; then
-                      echo "[$(date)] ERROR: Failed to get drain status"
-                      sleep $POLL_INTERVAL
-                      continue
-                    fi
-
-                    # Parse JSON response (without jq dependency)
-                    READY=$(echo "$STATUS" | grep -o '"readyForShutdown":[^,}]*' | cut -d: -f2 | tr -d ' ')
-                    PENDING=$(echo "$STATUS" | grep -o '"pendingParquetFiles":[^,}]*' | cut -d: -f2 | tr -d ' ')
-                    IS_DRAINING=$(echo "$STATUS" | grep -o '"isDraining":[^,}]*' | cut -d: -f2 | tr -d ' ')
-                    MEMORY_FLUSHED=$(echo "$STATUS" | grep -o '"memoryFlushed":[^,}]*' | cut -d: -f2 | tr -d ' ')
-
-                    echo "[$(date)] [${ELAPSED}s] Status:"
-                    echo "  - isDraining: $IS_DRAINING"
-                    echo "  - memoryFlushed: $MEMORY_FLUSHED"
-                    echo "  - pendingParquetFiles: $PENDING"
-                    echo "  - readyForShutdown: $READY"
-
-                    # Check if ready for shutdown
-                    if [ "$READY" = "true" ]; then
-                      echo ""
-                      echo "=========================================="
-                      echo "[$(date)] ✓ DRAIN COMPLETED in ${ELAPSED}s"
-                      echo "=========================================="
-                      echo "All parquet files uploaded to S3"
-                      echo "Pod is safe to terminate"
+                    if [ "$ELAPSED" -ge "$MAX_WAIT" ]; then
+                      log "WARNING: drain timed out, $PENDING files are left in $WAL_DIR"
                       break
                     fi
-
-                    sleep $POLL_INTERVAL
+                    sleep 5
                   done
-
-                  echo "[$(date)] PreStop hook completed. Pod will now terminate."
           {{- end }}
           resources:
             {{- toYaml .Values.resources.ingester | nindent 12 }}
@@ -264,11 +248,25 @@ spec:
             {{- with include "openobserve.mergeEnv" (list .Values.extraEnv .Values.ingester.extraEnv) }}
             {{- . | nindent 12 }}
             {{- end }}
-          {{- if .Values.ingester.persistence.enabled }}
+          {{- if or .Values.ingester.persistence.enabled $ingesterDrain }}
           volumeMounts:
+            {{- if .Values.ingester.persistence.enabled }}
             - name: data
               mountPath: /data
+            {{- end }}
+            {{- if $ingesterDrain }}
+            - name: drain-tools
+              mountPath: /drain-tools
+              readOnly: true
+            {{- end }}
           {{- end }}
+      {{- if $ingesterDrain }}
+      volumes:
+        {{- /* In memory, so the cluster autoscaler does not count it as local storage that pins the pod to its node. */}}
+        - name: drain-tools
+          emptyDir:
+            medium: Memory
+      {{- end }}
       {{- with .Values.nodeSelector.ingester }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

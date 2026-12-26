@@ -104,7 +104,9 @@ spec:
            failureThreshold: {{ .Values.probes.failureThreshold | default 3 }}
           {{- end }}
           {{- if $spd.enabled }}
-          {{- include "openobserve.statusPageDomainsLifecycle" $spd | nindent 10 }}
+          {{- with include "openobserve.statusPageDomainsLifecycle" (list $ $spd) }}
+          {{- . | nindent 10 }}
+          {{- end }}
           {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
