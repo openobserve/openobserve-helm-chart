@@ -720,6 +720,41 @@ For OpenObserve application upgrades (the `appVersion` / image tag), always cons
 upstream release notes for migration steps before upgrading:
 <https://github.com/openobserve/openobserve/releases>.
 
+### openobserve 1.3.0 / openobserve-standalone 1.3.0 — OpenObserve v1.3.0 and O2 AI v1.3.0
+
+The default images move from OpenObserve v1.1.2 to v1.3.0 and from O2 AI v1.1.0 to v1.3.0. This skips
+v1.2.0, so read the upgrade notes of both [v1.2.0](https://github.com/openobserve/openobserve/releases/tag/v1.2.0)
+and [v1.3.0](https://github.com/openobserve/openobserve/releases/tag/v1.3.0).
+
+- **Back up the metadata database first.** v1.3.0 runs migrations that cannot be undone. After them
+  `helm rollback` alone does not work: v1.1.2 does not start until you restore the backup, and what
+  changed since the backup is lost.
+  - **Postgres:** back up the database that `ZO_META_POSTGRES_DSN` points to, for example with `pg_dump`.
+  - **SQLite (the openobserve-standalone default):** it is in `/data/db` on the `data` volume. Snapshot the
+    volume while the pod is stopped. `kubectl cp` does not work, because the image has no `tar`.
+- **This is not a rolling upgrade.** By default `helm upgrade` replaces the pods of the openobserve chart one
+  by one, so old and new versions run together for a while. During that time requests can fail, and searches
+  can return too few rows without an error. To avoid it, stop OpenObserve, back up, then upgrade:
+
+  ```bash
+  kubectl -n <namespace> scale sts,deploy --replicas=0 \
+    -l app.kubernetes.io/instance=<release>,app.kubernetes.io/name=openobserve
+  # wait until these pods are gone and take the backup, then:
+  helm upgrade <release> openobserve/openobserve --version 1.3.0 -n <namespace> -f your-values.yaml
+  ```
+
+  `helm upgrade` sets the replica counts again. The exception is a component with `autoscaling` enabled: the
+  chart sets no replica count for it and an HPA does not scale up from 0, so scale it to 1 yourself. Nothing is
+  ingested while OpenObserve is stopped. openobserve-standalone runs a single pod, so versions never mix.
+- **To stay on your version,** pin `image.oss.tag`, `image.enterprise.tag` and `image.o2ai.tag`.
+  `--reuse-values` also keeps the old tags; to move to the new images use `--reset-then-reuse-values`.
+- **Memory:** with less than about 1 GiB, an openobserve-standalone or ingester pod exits at startup with
+  `invalid memory budget`. The charts set no memory limit for OpenObserve; if you set one in `resources`,
+  make it at least 1Gi.
+- **O2 AI** does not start if `auth.O2_AI_INTERNAL_SECRET` is set but shorter than 32 characters. The value the
+  chart generates has 48.
+- **`enterprise.dex.connectorPolicy` (openobserve)** now takes effect: v1.1.2 ignored it.
+
 ### otel-fleet-collector 0.4.0 — node IP, /hostfs and wider RBAC
 
 Agents now get `K8S_NODE_IP` and, with `agent.hostMetrics.enabled: true` (the default), the
