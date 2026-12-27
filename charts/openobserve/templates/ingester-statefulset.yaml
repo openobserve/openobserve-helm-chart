@@ -60,14 +60,14 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "openobserve.serviceAccountName" . }}
-      {{- /* The preStop drain hook polls for up to ~16 minutes. It runs with HPA autoscaling
+      {{- /* The preStop drain hook waits up to 60 minutes. It runs with HPA autoscaling
              (autoscaling.ingester.enabled) or on its own (ingester.drainOnShutdown.enabled).
              Without a pod-level grace period Kubernetes kills the pod after 30s. */}}
       {{- $ingesterDrain := or .Values.autoscaling.ingester.enabled (dig "drainOnShutdown" "enabled" false .Values.ingester) }}
       {{- if .Values.ingester.terminationGracePeriodSeconds }}
       terminationGracePeriodSeconds: {{ .Values.ingester.terminationGracePeriodSeconds }}
       {{- else if $ingesterDrain }}
-      terminationGracePeriodSeconds: 1200
+      terminationGracePeriodSeconds: 3900
       {{- end }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
@@ -183,6 +183,34 @@ spec:
                   if [ -w /proc/1/fd/1 ]; then exec >/proc/1/fd/1 2>&1; fi
                   log() { echo "[drain] $(date -u +%Y-%m-%dT%H:%M:%SZ) $*"; }
 
+                  {{- if .Values.ingester.persistence.enabled }}
+
+                  # A restarted ingester gets its volume back and goes on with the files on it. Only one
+                  # that does not come back must upload them first: its ordinal is beyond the replicas, or
+                  # its StatefulSet is deleted. If the API server gives no answer, drain to be safe.
+                  comes_back() {
+                    SA=/var/run/secrets/kubernetes.io/serviceaccount
+                    case "$KUBERNETES_SERVICE_HOST" in
+                      *:*) API="[$KUBERNETES_SERVICE_HOST]:$KUBERNETES_SERVICE_PORT" ;;
+                      *) API="$KUBERNETES_SERVICE_HOST:$KUBERNETES_SERVICE_PORT" ;;
+                    esac
+                    for TRY in 1 2 3; do
+                      STS=$(wget -q -T 5 -Y off -O - --header "Authorization: Bearer $(cat $SA/token)" \
+                        "https://$API/apis/apps/v1/namespaces/{{ .Release.Namespace }}/statefulsets/{{ include "openobserve.fullname" . }}-ingester" | tr -d ' \n')
+                      REPLICAS=$(echo "$STS" | sed -n 's/.*"spec":{"replicas":\([0-9]*\).*/\1/p')
+                      [ -n "$REPLICAS" ] && break
+                      sleep 2
+                    done
+                    log "pod $HOSTNAME, StatefulSet replicas: ${REPLICAS:-unknown}"
+                    case "$STS" in *'"deletionTimestamp":"'*) return 1 ;; esac
+                    [ -n "$REPLICAS" ] && [ "${HOSTNAME##*-}" -lt "$REPLICAS" ]
+                  }
+                  if comes_back; then
+                    log "restart, no drain needed"
+                    exit 0
+                  fi
+                  {{- end }}
+
                   export AUTH=$(printf '%s:%s' "$ZO_ROOT_USER_EMAIL" "$ZO_ROOT_USER_PASSWORD" | base64 | tr -d '\n')
                   BASE_URI="${ZO_BASE_URI%/}"
                   WAL_DIR="${ZO_DATA_WAL_DIR:-${ZO_DATA_DIR%/}/wal}"
@@ -210,7 +238,7 @@ spec:
                   # Look at the WAL itself: drain_status can say ready while files are left, and
                   # only OpenObserve Enterprise has it.
                   START_TIME=$(date +%s)
-                  MAX_WAIT=1000  # ~16 minutes (leave buffer for k8s)
+                  MAX_WAIT=3600  # 60 minutes, below terminationGracePeriodSeconds
                   while true; do
                     request PUT /node/flush >/dev/null
                     case "$(request GET /node/drain_status)" in

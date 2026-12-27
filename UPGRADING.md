@@ -725,23 +725,29 @@ off (the default), only the chart version changes.
 - The hook now runs. It uses a copy of busybox that a new init container (`image.busybox`) puts in a small in-memory
   volume. If you set your own `image.busybox`, use a busybox image that is static or built for glibc, as the default
   is. Alpine does not work.
-- **Ingesters take longer to stop.** The hook waits until every file in the WAL is uploaded, not only until
-  `/node/drain_status` says ready, because that can be true while files are left. OpenObserve uploads small files
-  only when they are `config.ZO_MAX_FILE_RETENTION_TIME` seconds old, so with the default of 600 each ingester takes
-  about 10 minutes, one after the other in a rollout. Raise the timeout if you use `helm upgrade --wait`.
-  To make it faster, lower `ZO_MAX_FILE_RETENTION_TIME`; OpenObserve then stores more small files.
-- The hook gives up after 1000 seconds and logs how many files are left. Keep `ZO_MAX_FILE_RETENTION_TIME` below 900
-  and `ingester.terminationGracePeriodSeconds` at its default of 1200, above all with
-  `persistentVolumeClaimRetentionPolicy.whenScaled: Delete`.
+- **Only an ingester that does not come back is drained:** one that is scaled away, or whose StatefulSet is deleted. A
+  restart, rollout, eviction or node drain does not wait, because the pod gets its volume back and goes on with the
+  files on it. With `ingester.persistence.enabled: false` every stop drains.
+- The hook tells the two apart by the replicas of the ingester StatefulSet. For that the chart adds a Role and a
+  RoleBinding that allow the pods to read this one StatefulSet, so whoever installs the chart must be allowed to create
+  them. If the hook cannot read it, it drains.
+- **A drain takes as long as the upload, at most 60 minutes.** The hook waits until every file in the WAL is uploaded,
+  not only until `/node/drain_status` says ready, because that can be true while files are left. OpenObserve uploads
+  small files only when they are `config.ZO_MAX_FILE_RETENTION_TIME` seconds old, so with the default of 600 it takes
+  about 10 minutes. A lower value makes it faster, but OpenObserve then stores more small files.
+- After 60 minutes the hook gives up and logs how many files are left. `ingester.terminationGracePeriodSeconds` now
+  defaults to 3900 with the hook. If you set your own value, a shorter one cuts the drain off.
 - **Known limit with OpenObserve Enterprise** (up to v1.3.0): its metrics upload can stop a moment too early and
-  leave the last seconds of metrics in the WAL. The hook then waits the full 1000 seconds and logs a warning. If the
+  leave the last seconds of metrics in the WAL. The hook then waits the full 60 minutes and logs a warning. If the
   volume stays, OpenObserve uploads them when the ingester starts again. With `whenScaled: Delete` they are lost.
-- **This upgrade itself does not drain:** the old pods still have the old hook. Their volumes stay, and the new pods
-  upload what is on them. Do not scale the ingesters down with `whenScaled: Delete` before the upgrade is complete.
-  That includes the `scale --replicas=0` step in the 1.3.0 entry below: set `whenScaled: Retain` first.
+- **Scaling down during a rollout:** an ingester that restarts just then and is scaled away before it is back does not
+  drain. Its files stay on the volume. With `whenScaled: Delete` they are lost.
+- **During this upgrade** the old pods still have the old hook. Do not scale the ingesters down with
+  `whenScaled: Delete` before the upgrade is complete. That includes the `scale --replicas=0` step in the 1.3.0 entry
+  below: set `whenScaled: Retain` first.
 - **Clients that write to the ingester Service directly**, not through the router, can hold up the drain. Kubernetes
   sends new connections to other ingesters, but a client with an open keep-alive or gRPC connection goes on writing.
-  The hook then waits the full 1000 seconds. Do not use `whenScaled: Delete` with such clients.
+  The hook then waits the full 60 minutes. Do not use `whenScaled: Delete` with such clients.
 - The hook writes its progress to the ingester log, in lines that start with `[drain]`.
 - `kubectl drain` needs `--delete-emptydir-data` for the ingester pods, because of the new volume.
 

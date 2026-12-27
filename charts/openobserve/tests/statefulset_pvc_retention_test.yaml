@@ -56,14 +56,14 @@ tests:
       - notExists:
           path: spec.template.spec.terminationGracePeriodSeconds
 
-  - it: gives the ingester 1200s to drain when autoscaling is enabled
+  - it: gives the ingester 65 minutes to drain when autoscaling is enabled
     template: templates/ingester-statefulset.yaml
     set:
       autoscaling.ingester.enabled: true
     asserts:
       - equal:
           path: spec.template.spec.terminationGracePeriodSeconds
-          value: 1200
+          value: 3900
 
   - it: honours an explicit ingester grace period
     template: templates/ingester-statefulset.yaml
@@ -99,7 +99,7 @@ tests:
       - exists:
           path: spec.template.spec.containers[0].lifecycle.preStop.exec.command
 
-  - it: renders the drain hook and 1200s grace period without autoscaling when drainOnShutdown is enabled
+  - it: renders the drain hook and its grace period without autoscaling when drainOnShutdown is enabled
     template: templates/ingester-statefulset.yaml
     set:
       ingester.drainOnShutdown.enabled: true
@@ -108,7 +108,7 @@ tests:
           path: spec.template.spec.containers[0].lifecycle.preStop.exec.command
       - equal:
           path: spec.template.spec.terminationGracePeriodSeconds
-          value: 1200
+          value: 3900
       - equal:
           path: spec.replicas
           value: 1
@@ -167,6 +167,75 @@ tests:
       - matchRegex:
           path: spec.template.spec.containers[0].lifecycle.preStop.exec.command[2]
           pattern: 'find "\$WAL_DIR" -type f'
+
+  - it: skips the drain when the pod comes back, and drains when it is not sure
+    template: templates/ingester-statefulset.yaml
+    set:
+      ingester.drainOnShutdown.enabled: true
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].lifecycle.preStop.exec.command[2]
+          pattern: '/statefulsets/RELEASE-NAME-openobserve-ingester"'
+      - matchRegex:
+          path: spec.template.spec.containers[0].lifecycle.preStop.exec.command[2]
+          pattern: '\[ -n "\$REPLICAS" \] && \[ "\$\{HOSTNAME##\*-\}" -lt "\$REPLICAS" \]'
+      - matchRegex:
+          path: spec.template.spec.containers[0].lifecycle.preStop.exec.command[2]
+          pattern: '(?s)if comes_back; then.*exit 0.*PUT "/node/enable\?value=false"'
+
+  - it: always drains without persistence, because a restart loses the files
+    template: templates/ingester-statefulset.yaml
+    set:
+      ingester.drainOnShutdown.enabled: true
+      ingester.persistence.enabled: false
+    asserts:
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].lifecycle.preStop.exec.command[2]
+          pattern: comes_back
+
+  - it: gives up a drain before Kubernetes kills the pod
+    template: templates/ingester-statefulset.yaml
+    set:
+      ingester.drainOnShutdown.enabled: true
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].lifecycle.preStop.exec.command[2]
+          pattern: MAX_WAIT=3600
+
+  - it: lets the drain hook read only the ingester StatefulSet
+    template: templates/ingester-drain-role.yaml
+    set:
+      ingester.drainOnShutdown.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: rules
+          value:
+            - apiGroups: ["apps"]
+              resources: ["statefulsets"]
+              resourceNames: ["RELEASE-NAME-openobserve-ingester"]
+              verbs: ["get"]
+        documentIndex: 0
+      - equal:
+          path: subjects[0].name
+          value: RELEASE-NAME-openobserve
+        documentIndex: 1
+
+  - it: renders no drain Role by default
+    template: templates/ingester-drain-role.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders no drain Role without persistence
+    template: templates/ingester-drain-role.yaml
+    set:
+      autoscaling.ingester.enabled: true
+      ingester.persistence.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
 
   - it: does not take an error of the drain status for ready
     template: templates/ingester-statefulset.yaml

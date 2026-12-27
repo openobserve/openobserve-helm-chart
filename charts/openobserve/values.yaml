@@ -117,20 +117,24 @@ router:
 ingester:
   extraEnv: []
   podLabels: {}
-  # -- Run the preStop drain hook without HPA autoscaling. Before the pod stops, the hook
+  # -- Drain an ingester before it is scaled away, also without HPA autoscaling. The preStop hook
   # disables the node (PUT /node/enable?value=false) and waits until every file in the WAL is
-  # uploaded (up to ~16 minutes), so a node drain, eviction or rollout does not cut
-  # ingestion short. It is always on when autoscaling.ingester.enabled is true.
+  # uploaded, up to 60 minutes. It stops as soon as the upload is done. It is always on when
+  # autoscaling.ingester.enabled is true.
+  # A restart, rollout, eviction or node drain does not wait: the pod gets its volume back and goes
+  # on with the files on it. To tell the two apart the hook reads the replicas of the ingester
+  # StatefulSet, with a Role that allows only that. If it cannot read them, it drains. Without
+  # persistence it always drains.
   # OpenObserve uploads small files only when they are config.ZO_MAX_FILE_RETENTION_TIME seconds
-  # old, so with the default of 600 each ingester takes about 10 minutes to stop. A lower value
-  # makes it faster but stores more small files. Keep it below 900, or the hook gives up first.
+  # old, so with the default of 600 a drain takes about 10 minutes. A lower value makes it faster
+  # but stores more small files.
   # The hook runs a copy of image.busybox, because the OpenObserve image has no shell.
   # Enabling it changes the pod template, so the ingesters roll once.
   drainOnShutdown:
     enabled: false
   # -- Seconds Kubernetes waits for the ingester pod to stop before killing it.
-  # When the drain hook runs (autoscaling.ingester.enabled or drainOnShutdown.enabled) it can
-  # take up to ~16 minutes, so this defaults to 1200 in that case.
+  # With the drain hook (autoscaling.ingester.enabled or drainOnShutdown.enabled) this defaults to
+  # 3900, because a drain can take up to 60 minutes. It is a limit, not a wait.
   # Leave empty to use that default (or the Kubernetes default of 30 when the hook is off).
   terminationGracePeriodSeconds:
   # -- What happens to ingester PVCs when the StatefulSet is scaled down or deleted.
