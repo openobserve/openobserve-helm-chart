@@ -1,0 +1,48 @@
+suite: Ingester probes
+tests:
+  - it: renders no ingester probes by default
+    template: templates/ingester-statefulset.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].readinessProbe
+      - notExists:
+          path: spec.template.spec.containers[0].livenessProbe
+
+  - it: takes a disabled ingester out of the Service, but does not restart it
+    template: templates/ingester-statefulset.yaml
+    set:
+      probes.ingester.enabled: true
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe
+          value:
+            httpGet:
+              path: /schedulez
+              port: 5080
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 5
+            successThreshold: 1
+            failureThreshold: 3
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.path
+          value: /healthz
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.httpGet.path
+          value: /healthz
+
+  - it: calls the probes under ZO_BASE_URI
+    template: templates/ingester-statefulset.yaml
+    set:
+      probes.ingester.enabled: true
+      config.ZO_BASE_URI: /o2
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /o2/schedulez
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.path
+          value: /o2/healthz
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.httpGet.path
+          value: /o2/healthz

@@ -717,8 +717,8 @@ network policies.
 ### openobserve 1.3.1 / openobserve-standalone 1.3.1 — `preStop` hooks work with the OpenObserve image
 
 Both charts had `preStop` hooks that ran `/bin/sh`. The OpenObserve image has no shell, so the hooks failed with a
-`FailedPreStopHook` event and the pods stopped at once. With both features off (the default), only the chart
-version changes.
+`FailedPreStopHook` event and the pods stopped at once. The ingester readiness probe changes too. With these features
+off (the default), only the chart version changes.
 
 **Ingester drain (openobserve)**, on with `autoscaling.ingester.enabled` or `ingester.drainOnShutdown.enabled`:
 
@@ -739,8 +739,23 @@ version changes.
 - **This upgrade itself does not drain:** the old pods still have the old hook. Their volumes stay, and the new pods
   upload what is on them. Do not scale the ingesters down with `whenScaled: Delete` before the upgrade is complete.
   That includes the `scale --replicas=0` step in the 1.3.0 entry below: set `whenScaled: Retain` first.
+- **Clients that write to the ingester Service directly**, not through the router, can hold up the drain. Kubernetes
+  sends new connections to other ingesters, but a client with an open keep-alive or gRPC connection goes on writing.
+  The hook then waits the full 1000 seconds. Do not use `whenScaled: Delete` with such clients.
 - The hook writes its progress to the ingester log, in lines that start with `[drain]`.
 - `kubectl drain` needs `--delete-emptydir-data` for the ingester pods, because of the new volume.
+
+**Ingester probes (openobserve)**, on with `probes.ingester.enabled`:
+
+- The readiness probe called `/healthz`, which always succeeds. It now calls `/schedulez`, which fails while the
+  ingester is disabled with `PUT /node/enable?value=false`. The ingester Service then gives it no new connections. The
+  liveness probe stays on `/healthz`, so the ingester keeps running and uploads its data.
+- **Turn the probes on if clients write to the ingester Service directly.** Disabling an ingester alone only stops the
+  traffic from the router.
+- An ingester now becomes unready after about 15 seconds (`periodSeconds` 5, `failureThreshold` 3), not after 5
+  minutes. This also applies when it is too busy to answer. Raise `failureThreshold` if that happens under load.
+- `helm upgrade --wait` waits for every ingester to be ready, so it times out while one is disabled.
+- With `config.ZO_BASE_URI` set, the probes now use it. Before, they got a 404 and Kubernetes restarted the pod.
 
 **Status page domains (both charts)**, on with `statusPageDomains.enabled`: the `preStopSeconds` delay now uses the
 Kubernetes `sleep` action, which needs Kubernetes 1.30. On an older version, or with `preStopSeconds: 0`, there is no

@@ -1401,6 +1401,9 @@ probes:
         failureThreshold: 30
         terminationGracePeriodSeconds: 30
   ingester:
+    # Turn this on when clients write to the ingester Service directly and not through the router.
+    # The readiness probe uses /schedulez, so the Service gives no new connections to an ingester
+    # that was disabled with `PUT /node/enable?value=false`. Open connections stay open.
     enabled: false
     config:
       startupProbe:
@@ -1410,12 +1413,14 @@ probes:
         successThreshold: 1
         failureThreshold: 30
         terminationGracePeriodSeconds: 1200 # 20 minutes for now, since we are using pre-stop hook to flush data and it takes up to 10 minutes to flush data to s3
+      # A disabled ingester leaves the Service after periodSeconds * failureThreshold.
+      # Lower is faster, but a short overload then moves its traffic to the other ingesters.
       readinessProbe:
         initialDelaySeconds: 10
-        periodSeconds: 10
+        periodSeconds: 5
         timeoutSeconds: 5
         successThreshold: 1
-        failureThreshold: 30
+        failureThreshold: 3
         terminationGracePeriodSeconds: 1200 # 20 minutes for now, since we are using pre-stop hook to flush data and it takes up to 10 minutes to flush data to s3
       livenessProbe:
         initialDelaySeconds: 10

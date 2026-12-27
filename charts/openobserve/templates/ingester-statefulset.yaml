@@ -140,7 +140,7 @@ spec:
           {{- if .Values.probes.ingester.enabled }}
           livenessProbe:
             httpGet:
-              path: /healthz
+              path: {{ .Values.config.ZO_BASE_URI | default "" }}/healthz
               port: {{ .Values.config.ZO_HTTP_PORT }}
             initialDelaySeconds: {{ .Values.probes.ingester.config.livenessProbe.initialDelaySeconds | default 10 }}
             periodSeconds: {{ .Values.probes.ingester.config.livenessProbe.periodSeconds | default 10 }}
@@ -148,9 +148,12 @@ spec:
             successThreshold: {{ .Values.probes.ingester.config.livenessProbe.successThreshold | default 1 }}
             failureThreshold: {{ .Values.probes.ingester.config.livenessProbe.failureThreshold | default 3 }}
             terminationGracePeriodSeconds: {{ .Values.probes.ingester.config.livenessProbe.terminationGracePeriodSeconds | default 30 }}
+          {{- /* /schedulez fails while the node is disabled (PUT /node/enable?value=false), so the ingester
+                 Service gives it no new connections. Liveness stays on /healthz: a disabled node must
+                 keep running to upload its data. */}}
           readinessProbe:
             httpGet:
-              path: /healthz
+              path: {{ .Values.config.ZO_BASE_URI | default "" }}/schedulez
               port: {{ .Values.config.ZO_HTTP_PORT }}
             initialDelaySeconds: {{ .Values.probes.ingester.config.readinessProbe.initialDelaySeconds | default 10 }}
             periodSeconds: {{ .Values.probes.ingester.config.readinessProbe.periodSeconds | default 10 }}
@@ -159,7 +162,7 @@ spec:
             failureThreshold: {{ .Values.probes.ingester.config.readinessProbe.failureThreshold | default 3 }}
           startupProbe:
             httpGet:
-              path: /healthz
+              path: {{ .Values.config.ZO_BASE_URI | default "" }}/healthz
               port: {{ .Values.config.ZO_HTTP_PORT }}
             initialDelaySeconds: {{ .Values.probes.ingester.config.startupProbe.initialDelaySeconds | default 10 }}
             periodSeconds: {{ .Values.probes.ingester.config.startupProbe.periodSeconds | default 10 }}
