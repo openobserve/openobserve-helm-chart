@@ -714,6 +714,35 @@ network policies.
   delete or set to `Enforce` every resource in `DryRun`: the older operator
   would write each of them as `Enforce`.
 
+### openobserve 1.3.2 — an ingester volume is deleted only after a complete drain
+
+Only for ingesters with `ingester.persistentVolumeClaimRetentionPolicy.whenScaled: Delete`. The default is to keep the
+volumes.
+
+Until now Kubernetes deleted the volume of an ingester that was scaled away as soon as its pod was gone, also when the
+drain had failed, had hit its 60 minutes or had been killed. Data that was not uploaded yet was lost.
+
+- **The drain hook now deletes the volume itself, after everything is uploaded.** In every other case the volume is
+  kept. You still set `whenScaled: Delete`, but the StatefulSet shows `whenScaled: Retain`.
+- **`whenScaled: Delete` without the drain is an error now.** Set `ingester.drainOnShutdown.enabled: true`, or remove
+  `whenScaled: Delete`.
+- The Role of the hook also allows deleting the volumes of the ingesters, by name: twice as many as there are replicas
+  (`autoscaling.ingester.maxReplicas` with autoscaling), at least 100. Whoever installs the chart must be allowed to
+  give that permission. A volume with a higher number is kept.
+- **Look for kept volumes:** a volume with a number that is not below the replicas belongs to an ingester that was not
+  drained completely. To upload its data, scale the ingesters up until that number runs again, then scale down. The
+  hook writes the reason to the ingester log, and Kubernetes shows a `FailedPreStopHook` event.
+- **If you changed the root password in OpenObserve,** also change `auth.ZO_ROOT_USER_PASSWORD` (or your external
+  Secret) and restart the ingesters. The hook logs in with it. With the old password it gets a 401 and drains nothing.
+- **OpenObserve Enterprise up to v1.3.0** can stop its uploads a moment too early during a drain and leave a small file,
+  for example of its own `usage` stream. The hook then waits the full 60 minutes and keeps the volume.
+- **Remote pipeline destinations:** OpenObserve up to v1.3.0 does not tell whether all data for them is sent. The hook
+  then keeps the volume if it has files for them.
+- `whenDeleted: Delete` works as before: Kubernetes deletes the volumes with the StatefulSet, drained or not.
+
+This also applies to the cases in the 1.3.1 entry below that lose data with `whenScaled: Delete`: the volume is now
+kept.
+
 ### openobserve 1.3.1 / openobserve-standalone 1.3.1 — `preStop` hooks work with the OpenObserve image
 
 Both charts had `preStop` hooks that ran `/bin/sh`. The OpenObserve image has no shell, so the hooks failed with a
