@@ -87,6 +87,41 @@ for term in 'pinned older .image.tag. or .image.digest.' 'best-effort'; do
   grep -q "$term" "$readme" || fail "README.md does not say: ${term}"
 done
 
+# Read-back and query validation are on by default from 0.6.0, so the notes must say how to keep 0.5.0's behaviour.
+grep -q 'Status read-back and query validation need operator v2.5.0 or later' "$readme" ||
+  fail "README.md does not say which operator release status read-back and query validation need"
+for key in config.statusReadback.enabled config.statusReadback.intervalSeconds webhook.validateQueries; do
+  grep -q "^| \`${key}\` |" "$readme" || fail "README.md values table has no row for ${key}"
+done
+live_notes="$(awk '/^### o2-k8s-operator 0.6.0 /{f=1;next} f&&/^##/{exit} f' "$upgrading")"
+for term in '`--set config.statusReadback.enabled=false --set webhook.validateQueries=false`' \
+  'Each flag alone turns off only its own feature' 'A firing `Alert` is `Healthy=False`' \
+  'never changes `Ready`' 'renders the operator default' 'upgrade once with `--set config.statusReadback.enabled=false`' \
+  '4-second budget' '`--reuse-values` cannot remove'; do
+  grep -qF -- "$term" <<< "$live_notes" || fail "UPGRADING.md 0.6.0 notes do not say: ${term}"
+done
+# reuse-values_test.sh runs the documented removal against a stored release; no text may offer a null under --reuse-values.
+for file in "$readme" "$upgrading"; do
+  ! grep -q 'null removes it\|remove it in the same upgrade with\|which removes one that' "$file" ||
+    fail "$(basename "$file") still says a null removes a stored entry under --reuse-values"
+done
+# Only the query check fails open: an Alert's earlier org and destination checks refuse it while OpenObserve is down.
+values="${chart}/values.yaml"
+for file in "$readme" "$upgrading" "$values"; do
+  text="$(tr '\n' ' ' < "$file" | sed 's/  *# */ /g; s/   */ /g')"
+  for term in 'organization and destination checks' 'OpenObserve is down' 'is admitted with a warning'; do
+    grep -qF -- "$term" <<< "$text" || fail "$(basename "$file") does not say what admission does while OpenObserve is down: ${term}"
+  done
+  ! grep -qi 'unreachable server admits\|unreachable server or a refused check admits\|anything else admits with a warning\|admits the change with a warning' \
+    <<< "$text" || fail "$(basename "$file") still says an unreachable server admits every change"
+done
+# The operator bounds all query checks of one review together, so neither file may promise a per-check wait.
+grep -q 'All the checks of one admission review share one 4-second budget' "$readme" ||
+  fail "README.md webhook.validateQueries row does not state the shared 4-second query budget"
+for file in "$readme" "$upgrading"; do
+  ! grep -q 'check waits at most' "$file" || fail "$(basename "$file") still states a per-check query wait"
+done
+
 # at_least MINIMUM IMAGE: whether IMAGE's tag is release MINIMUM or later; a digest is not a release.
 at_least() {
   local version="${2##*:}"
@@ -301,6 +336,7 @@ upgrade 0.2.0 2.1.0
 upgrade 0.3.0 2.2.0
 upgrade 0.4.0 2.3.0
 upgrade 0.5.0 2.4.0
+upgrade 0.6.0 2.5.0
 
 # The guard refuses a write before the wait, a wait that does not block and a wait on a name an override changes.
 text="$(notes 0.3.0)"
