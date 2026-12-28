@@ -123,8 +123,10 @@ ingester:
   # autoscaling.ingester.enabled is true.
   # A restart, rollout, eviction or node drain does not wait: the pod gets its volume back and goes
   # on with the files on it. To tell the two apart the hook reads the replicas of the ingester
-  # StatefulSet, with a Role that allows only that. If it cannot read them, it drains. Without
-  # persistence it always drains.
+  # StatefulSet, with a Role that allows only that (and, with `whenScaled: Delete`, deleting the
+  # ingester volumes). If it cannot read them, it drains. Without persistence it always drains.
+  # The hook logs in with ZO_ROOT_USER_EMAIL and ZO_ROOT_USER_PASSWORD. If the password of the root
+  # user was changed in OpenObserve, change it here too, or no ingester is drained.
   # OpenObserve uploads small files only when they are config.ZO_MAX_FILE_RETENTION_TIME seconds
   # old, so with the default of 600 a drain takes about 10 minutes. A lower value makes it faster
   # but stores more small files.
@@ -139,11 +141,13 @@ ingester:
   terminationGracePeriodSeconds:
   # -- What happens to ingester PVCs when the StatefulSet is scaled down or deleted.
   # Requires Kubernetes >= 1.27. Empty keeps the Kubernetes default (Retain for both).
-  # WARNING: the ingester volume holds the WAL. Only set `whenScaled: Delete` when the preStop
-  # drain is enabled (autoscaling.ingester.enabled or drainOnShutdown.enabled) and
-  # terminationGracePeriodSeconds is long enough for it to finish; otherwise data not yet
-  # uploaded is lost on every scale-down. Even then OpenObserve Enterprise can leave the last
-  # seconds of metrics in the WAL, see the 1.3.1 entry in UPGRADING.md.
+  # The ingester volume holds data that is not uploaded yet, so `whenScaled: Delete` needs the
+  # drain (autoscaling.ingester.enabled or drainOnShutdown.enabled). The StatefulSet then gets
+  # `Retain`, and the preStop hook deletes the volume itself, only after everything is uploaded.
+  # If a drain fails or takes too long, the volume is kept. See the 1.3.2 entry in UPGRADING.md
+  # for what to do with it.
+  # `whenDeleted: Delete` has no such protection: Kubernetes deletes the volumes together with the
+  # StatefulSet, for example on helm uninstall.
   persistentVolumeClaimRetentionPolicy: {}
   headless:
     enabled: false

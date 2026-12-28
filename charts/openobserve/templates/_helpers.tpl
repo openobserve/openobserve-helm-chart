@@ -410,3 +410,19 @@ lifecycle:
 {{- define "openobserve.statusPageDomainsGracePeriod" -}}
 {{- add (int .preStopSeconds) 30 -}}
 {{- end }}
+
+{{/*
+"true" when the drain hook of the ingester deletes the volume: whenScaled is Delete and the drain is on.
+Kubernetes deletes the volume of a scaled away pod even if its drain failed, so the StatefulSet gets
+Retain, and the hook deletes the volume after a drain that worked. Without the drain, Delete always
+loses the data that is not uploaded yet, so that fails the render.
+*/}}
+{{- define "openobserve.ingesterHookDeletesVolume" -}}
+{{- $policy := .Values.ingester.persistentVolumeClaimRetentionPolicy | default dict -}}
+{{- if and .Values.ingester.persistence.enabled (eq (get $policy "whenScaled" | toString) "Delete") -}}
+{{- if not (or .Values.autoscaling.ingester.enabled (dig "drainOnShutdown" "enabled" false .Values.ingester)) -}}
+{{- fail "ingester.persistentVolumeClaimRetentionPolicy.whenScaled is Delete, but the drain is off: every scale-down would delete data that is not uploaded yet. Set ingester.drainOnShutdown.enabled: true, or leave whenScaled at Retain." -}}
+{{- end -}}
+true
+{{- end -}}
+{{- end }}

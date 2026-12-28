@@ -41,14 +41,99 @@ tests:
           path: spec.persistentVolumeClaimRetentionPolicy.whenScaled
           value: Delete
 
-  - it: renders the ingester retention policy when set
+  - it: lets the drain hook delete the ingester volume, not Kubernetes
     template: templates/ingester-statefulset.yaml
     set:
+      ingester.drainOnShutdown.enabled: true
+      ingester.persistentVolumeClaimRetentionPolicy.whenScaled: Delete
+      ingester.persistentVolumeClaimRetentionPolicy.whenDeleted: Delete
+    asserts:
+      - equal:
+          path: spec.persistentVolumeClaimRetentionPolicy
+          value:
+            whenScaled: Retain
+            whenDeleted: Delete
+      - matchRegex:
+          path: spec.template.spec.containers[0].lifecycle.preStop.exec.command[2]
+          pattern: '(?s)log "drain completed".*/persistentvolumeclaims/data-\$HOSTNAME.*"\$REASON" != scaled.*exit 0.*delete_volume \|'
+
+  - it: never deletes the ingester volume with whenScaled Retain
+    template: templates/ingester-statefulset.yaml
+    set:
+      ingester.drainOnShutdown.enabled: true
+      ingester.persistentVolumeClaimRetentionPolicy.whenScaled: Retain
+    asserts:
+      - equal:
+          path: spec.persistentVolumeClaimRetentionPolicy.whenScaled
+          value: Retain
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].lifecycle.preStop.exec.command[2]
+          pattern: persistentvolumeclaims
+
+  - it: fails when ingester volumes would be deleted without a drain
+    template: templates/ingester-statefulset.yaml
+    set:
+      ingester.persistentVolumeClaimRetentionPolicy.whenScaled: Delete
+    asserts:
+      - failedTemplate:
+          errorPattern: "whenScaled is Delete, but the drain is off"
+
+  - it: leaves the policy alone without persistence, because there is no volume
+    template: templates/ingester-statefulset.yaml
+    set:
+      ingester.persistence.enabled: false
       ingester.persistentVolumeClaimRetentionPolicy.whenScaled: Delete
     asserts:
       - equal:
           path: spec.persistentVolumeClaimRetentionPolicy.whenScaled
           value: Delete
+
+  - it: lets the drain hook delete the ingester volumes by name
+    template: templates/ingester-drain-role.yaml
+    documentIndex: 0
+    set:
+      ingester.drainOnShutdown.enabled: true
+      ingester.persistentVolumeClaimRetentionPolicy.whenScaled: Delete
+    asserts:
+      - lengthEqual:
+          path: rules
+          count: 2
+      - equal:
+          path: rules[1].resources
+          value: ["persistentvolumeclaims"]
+      - equal:
+          path: rules[1].verbs
+          value: ["delete"]
+      - lengthEqual:
+          path: rules[1].resourceNames
+          count: 100
+      - equal:
+          path: rules[1].resourceNames[99]
+          value: data-RELEASE-NAME-openobserve-ingester-99
+
+  - it: leaves room above the replicas for a helm upgrade that scales down
+    template: templates/ingester-drain-role.yaml
+    documentIndex: 0
+    set:
+      replicaCount.ingester: 80
+      ingester.drainOnShutdown.enabled: true
+      ingester.persistentVolumeClaimRetentionPolicy.whenScaled: Delete
+    asserts:
+      - lengthEqual:
+          path: rules[1].resourceNames
+          count: 160
+
+  - it: sizes the volume names by maxReplicas with autoscaling
+    template: templates/ingester-drain-role.yaml
+    documentIndex: 0
+    set:
+      autoscaling.ingester.enabled: true
+      autoscaling.ingester.maxReplicas: 70
+      ingester.persistentVolumeClaimRetentionPolicy.whenScaled: Delete
+    asserts:
+      - lengthEqual:
+          path: rules[1].resourceNames
+          count: 140
 
   - it: leaves the ingester grace period to the Kubernetes default without autoscaling
     template: templates/ingester-statefulset.yaml
@@ -178,10 +263,10 @@ tests:
           pattern: '/statefulsets/RELEASE-NAME-openobserve-ingester"'
       - matchRegex:
           path: spec.template.spec.containers[0].lifecycle.preStop.exec.command[2]
-          pattern: '\[ -n "\$REPLICAS" \] && \[ "\$\{HOSTNAME##\*-\}" -lt "\$REPLICAS" \]'
+          pattern: '\[ "\$\{HOSTNAME##\*-\}" -lt "\$REPLICAS" \]; then REASON=restart; else REASON=scaled'
       - matchRegex:
           path: spec.template.spec.containers[0].lifecycle.preStop.exec.command[2]
-          pattern: '(?s)if comes_back; then.*exit 0.*PUT "/node/enable\?value=false"'
+          pattern: '(?s)"\$REASON" = restart \]; then.*exit 0.*PUT "/node/enable\?value=false"'
 
   - it: always drains without persistence, because a restart loses the files
     template: templates/ingester-statefulset.yaml
@@ -191,7 +276,7 @@ tests:
     asserts:
       - notMatchRegex:
           path: spec.template.spec.containers[0].lifecycle.preStop.exec.command[2]
-          pattern: comes_back
+          pattern: stop_reason
 
   - it: gives up a drain before Kubernetes kills the pod
     template: templates/ingester-statefulset.yaml
@@ -248,6 +333,24 @@ tests:
       - matchRegex:
           path: spec.template.spec.containers[0].lifecycle.preStop.exec.command[2]
           pattern: '\[ "\$READY" = true \] \|\| \[ "\$READY" = unsupported \]'
+
+  - it: counts the files that hold data while OpenObserve writes a parquet or pack file
+    template: templates/ingester-statefulset.yaml
+    set:
+      ingester.drainOnShutdown.enabled: true
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].lifecycle.preStop.exec.command[2]
+          pattern: 'wal\|lock\|par\|tmp\|parquet\|pack'
+
+  - it: stops without a drain when the root login is refused, and says why
+    template: templates/ingester-statefulset.yaml
+    set:
+      ingester.drainOnShutdown.enabled: true
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].lifecycle.preStop.exec.command[2]
+          pattern: '(?s)" 401"\*\)\s+log "ERROR: not drained.*ZO_ROOT_USER_PASSWORD.*exit 1'
 
   - it: flushes before it disables the node, because drain mode misses files written later
     template: templates/ingester-statefulset.yaml

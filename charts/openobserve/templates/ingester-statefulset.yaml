@@ -10,9 +10,15 @@ spec:
   replicas: {{ .Values.replicaCount.ingester }}
   {{- end }}
   podManagementPolicy: Parallel
+  {{- $hookDeletesVolume := include "openobserve.ingesterHookDeletesVolume" . }}
   {{- with .Values.ingester.persistentVolumeClaimRetentionPolicy }}
   persistentVolumeClaimRetentionPolicy:
+    {{- if $hookDeletesVolume }}
+    {{- /* Kubernetes would delete the volume whether the drain worked or not. The hook does it instead. */}}
+    {{- toYaml (merge (dict "whenScaled" "Retain") .) | nindent 4 }}
+    {{- else }}
     {{- toYaml . | nindent 4 }}
+    {{- end }}
   {{- end }}
   updateStrategy:
     type: RollingUpdate
@@ -185,11 +191,11 @@ spec:
 
                   {{- if .Values.ingester.persistence.enabled }}
 
-                  # A restarted ingester gets its volume back and goes on with the files on it. Only one
-                  # that does not come back must upload them first: its ordinal is beyond the replicas, or
-                  # its StatefulSet is deleted. If the API server gives no answer, drain to be safe.
-                  comes_back() {
-                    SA=/var/run/secrets/kubernetes.io/serviceaccount
+                  SA=/var/run/secrets/kubernetes.io/serviceaccount
+
+                  # Sets REASON, why this pod stops: restart, scaled (its ordinal is beyond the replicas),
+                  # deleted (together with its StatefulSet) or unknown (no answer from the API server).
+                  stop_reason() {
                     case "$KUBERNETES_SERVICE_HOST" in
                       *:*) API="[$KUBERNETES_SERVICE_HOST]:$KUBERNETES_SERVICE_PORT" ;;
                       *) API="$KUBERNETES_SERVICE_HOST:$KUBERNETES_SERVICE_PORT" ;;
@@ -201,11 +207,18 @@ spec:
                       [ -n "$REPLICAS" ] && break
                       sleep 2
                     done
-                    log "pod $HOSTNAME, StatefulSet replicas: ${REPLICAS:-unknown}"
-                    case "$STS" in *'"deletionTimestamp":"'*) return 1 ;; esac
-                    [ -n "$REPLICAS" ] && [ "${HOSTNAME##*-}" -lt "$REPLICAS" ]
+                    REASON=unknown
+                    if [ -n "$REPLICAS" ]; then
+                      if [ "${HOSTNAME##*-}" -lt "$REPLICAS" ]; then REASON=restart; else REASON=scaled; fi
+                    fi
+                    case "$STS" in *'"deletionTimestamp":"'*) REASON=deleted ;; esac
+                    log "pod $HOSTNAME, StatefulSet replicas: ${REPLICAS:-unknown}, reason to stop: $REASON"
                   }
-                  if comes_back; then
+
+                  # A restarted ingester gets its volume back and goes on with the files on it. Any other
+                  # must upload them first. If the reason is unknown, drain to be safe.
+                  stop_reason
+                  if [ "$REASON" = restart ]; then
                     log "restart, no drain needed"
                     exit 0
                   fi
@@ -214,6 +227,7 @@ spec:
                   export AUTH=$(printf '%s:%s' "$ZO_ROOT_USER_EMAIL" "$ZO_ROOT_USER_PASSWORD" | base64 | tr -d '\n')
                   BASE_URI="${ZO_BASE_URI%/}"
                   WAL_DIR="${ZO_DATA_WAL_DIR:-${ZO_DATA_DIR%/}/wal}"
+                  if [ ! -d "$WAL_DIR" ]; then log "ERROR: not drained: no folder $WAL_DIR"; exit 1; fi
 
                   # request METHOD PATH: prints the raw HTTP response. busybox wget cannot send a PUT.
                   request() {
@@ -228,10 +242,18 @@ spec:
                   sleep 3  # longer than ZO_MEM_PERSIST_INTERVAL
 
                   # Step 2: disable the node, so it gets no new data
-                  RESPONSE=$(request PUT "/node/enable?value=false")
+                  for TRY in 1 2 3 4 5; do
+                    [ "$TRY" -gt 1 ] && sleep 3
+                    RESPONSE=$(request PUT "/node/enable?value=false")
+                    case "$RESPONSE" in "HTTP/1."?" 200"*|"HTTP/1."?" 401"*) break ;; esac
+                  done
                   case "$RESPONSE" in
                     "HTTP/1."?" 200"*) log "node disabled" ;;
-                    *) log "ERROR: failed to disable the node: $RESPONSE"; exit 1 ;;
+                    "HTTP/1."?" 401"*)
+                      log "ERROR: not drained: OpenObserve refused the root login (401). ZO_ROOT_USER_PASSWORD" \
+                        "in the pod is not the password of the root user, for example because it was changed in the UI."
+                      exit 1 ;;
+                    *) log "ERROR: not drained: failed to disable the node: $RESPONSE"; exit 1 ;;
                   esac
 
                   # Step 3: flush what came in since then and wait until all files are uploaded.
@@ -241,13 +263,15 @@ spec:
                   MAX_WAIT=3600  # 60 minutes, below terminationGracePeriodSeconds
                   while true; do
                     request PUT /node/flush >/dev/null
-                    case "$(request GET /node/drain_status)" in
+                    STATUS=$(request GET /node/drain_status)
+                    case "$STATUS" in
                       *'"readyForShutdown":true'*) READY=true ;;
                       *'"readyForShutdown":false'*) READY=false ;;
                       "HTTP/1."?" 404"*) READY=unsupported ;;
                       *) READY=error ;;  # an error or no answer, so not ready
                     esac
-                    PENDING=$(find "$WAL_DIR" -type f -size +0 | grep -cE '\.(wal|parquet|pack)$')
+                    # .lock, .par and .tmp hold the data for a moment, between the .wal and the .parquet or .pack
+                    PENDING=$(find "$WAL_DIR" -type f -size +0 | grep -cE '\.(wal|lock|par|tmp|parquet|pack)$')
                     ELAPSED=$(($(date +%s) - START_TIME))
                     log "${ELAPSED}s: readyForShutdown=$READY pendingFiles=$PENDING"
                     if [ "$PENDING" -eq 0 ] && { [ "$READY" = true ] || [ "$READY" = unsupported ]; }; then
@@ -256,10 +280,42 @@ spec:
                     fi
                     if [ "$ELAPSED" -ge "$MAX_WAIT" ]; then
                       log "WARNING: drain timed out: readyForShutdown=$READY, $PENDING files are left in $WAL_DIR"
-                      break
+                      exit 1  # so there is a FailedPreStopHook event
                     fi
                     sleep 5
                   done
+                  {{- if $hookDeletesVolume }}
+
+                  # Step 4: everything is uploaded, so delete the volume. Any exit before this line keeps it.
+                  # Kubernetes removes it when the pod is gone. busybox wget cannot send a DELETE.
+                  delete_volume() {
+                    timeout 10 nc "$KUBERNETES_SERVICE_HOST" "$KUBERNETES_SERVICE_PORT" -e sh -c \
+                      'exec 3<&0; printf "DELETE %s HTTP/1.0\r\nHost: kubernetes.default.svc\r\nAuthorization: Bearer %s\r\n\r\n" "$1" "$(cat "$2")" | ssl_client -s 3 -r 3 >&9' \
+                      sh "/api/v1/namespaces/{{ .Release.Namespace }}/persistentvolumeclaims/data-$HOSTNAME" "$SA/token" 9>&1
+                  }
+                  stop_reason  # again, because the ingester can be wanted back by now
+                  if [ "$REASON" != scaled ]; then
+                    log "volume data-$HOSTNAME is kept"
+                    exit 0
+                  fi
+                  # Data for remote pipeline destinations is in a folder of its own. An OpenObserve that does
+                  # not report pendingRemoteFiles (v1.3.0 and older) cannot tell whether all of it is sent.
+                  REMOTE_DIR="${ZO_PIPELINE_REMOTE_STREAM_WAL_DIR:-${ZO_DATA_DIR%/}/remote_stream_wal}"
+                  case "$STATUS" in
+                    *'"pendingRemoteFiles":0'*) ;;
+                    *)
+                      if [ -d "$REMOTE_DIR" ] && [ -n "$(find "$REMOTE_DIR" -type f -name '*.wal')" ]; then
+                        log "WARNING: volume data-$HOSTNAME is kept: $REMOTE_DIR can have data that is not sent yet"
+                        exit 1
+                      fi ;;
+                  esac
+                  for TRY in 1 2 3; do
+                    RESPONSE=$(delete_volume | head -n 1 | tr -d '\r')
+                    case "$RESPONSE" in "HTTP/1."?" 200"*|"HTTP/1."?" 404"*) log "volume data-$HOSTNAME deleted"; exit 0 ;; esac
+                    sleep 2
+                  done
+                  log "WARNING: volume data-$HOSTNAME is drained but not deleted: ${RESPONSE:-no answer from the API server}"
+                  {{- end }}
           {{- end }}
           resources:
             {{- toYaml .Values.resources.ingester | nindent 12 }}

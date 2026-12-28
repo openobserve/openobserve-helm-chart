@@ -1,5 +1,6 @@
 {{- if and (or .Values.autoscaling.ingester.enabled (dig "drainOnShutdown" "enabled" false .Values.ingester)) .Values.ingester.persistence.enabled }}
-{{- /* The preStop drain hook reads the replicas, to tell a scale-down from a restart. */}}
+{{- /* The preStop drain hook reads the replicas, to tell a scale-down from a restart. With
+       whenScaled: Delete it also deletes the volume of a drained ingester. */}}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -12,6 +13,18 @@ rules:
     resources: ["statefulsets"]
     resourceNames: ["{{ include "openobserve.fullname" . }}-ingester"]
     verbs: ["get"]
+  {{- if include "openobserve.ingesterHookDeletesVolume" . }}
+  {{- /* Names cannot have a wildcard. Leave room above the replicas, because the Role of a helm upgrade
+         that scales down must still have the ingesters that go. A volume beyond the list is kept. */}}
+  {{- $replicas := ternary .Values.autoscaling.ingester.maxReplicas .Values.replicaCount.ingester .Values.autoscaling.ingester.enabled | int }}
+  - apiGroups: [""]
+    resources: ["persistentvolumeclaims"]
+    resourceNames:
+      {{- range until (max 100 (mul 2 $replicas) | int) }}
+      - data-{{ include "openobserve.fullname" $ }}-ingester-{{ . }}
+      {{- end }}
+    verbs: ["delete"]
+  {{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
