@@ -41,9 +41,6 @@ spec:
         {{- . | trim | nindent 8 }}
         {{- end }}
     spec:
-      {{- if $spd.enabled }}
-      terminationGracePeriodSeconds: {{ include "openobserve.statusPageDomainsGracePeriod" $spd }}
-      {{- end }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -102,11 +99,6 @@ spec:
            initialDelaySeconds: {{ .Values.probes.initialDelaySeconds | default 10 }}
            periodSeconds: {{ .Values.probes.periodSeconds | default 10 }}
            failureThreshold: {{ .Values.probes.failureThreshold | default 3 }}
-          {{- end }}
-          {{- if $spd.enabled }}
-          {{- with include "openobserve.statusPageDomainsLifecycle" (list $ $spd) }}
-          {{- . | nindent 10 }}
-          {{- end }}
           {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}

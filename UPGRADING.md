@@ -763,9 +763,14 @@ off (the default), only the chart version changes.
 - `helm upgrade --wait` waits for every ingester to be ready, so it times out while one is disabled.
 - With `config.ZO_BASE_URI` set, the probes now use it. Before, they got a 404 and Kubernetes restarted the pod.
 
-**Status page domains (both charts)**, on with `statusPageDomains.enabled`: the `preStopSeconds` delay now uses the
-Kubernetes `sleep` action, which needs Kubernetes 1.30. On an older version, or with `preStopSeconds: 0`, there is no
-delay. If you render with `helm template`, pass your version with `--kube-version`.
+**Status page domains**, on with `statusPageDomains.enabled`:
+
+- openobserve: the `preStopSeconds` delay of the router now uses the Kubernetes `sleep` action, which needs Kubernetes
+  1.30. On an older version, or with `preStopSeconds: 0`, there is no delay. If you render with `helm template`, pass
+  your version with `--kube-version`.
+- openobserve-standalone: the delay is gone, and `statusPageDomains.preStopSeconds` has no effect any more. The delay
+  gives a load balancer time to move to another pod, but this chart runs only one, so it would only make a restart
+  longer. The pod is back to the default grace period of 30 seconds.
 
 ## Application upgrades
 

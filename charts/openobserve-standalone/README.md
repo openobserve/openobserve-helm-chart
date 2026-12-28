@@ -196,7 +196,6 @@ Rendering fails when the feature is on and one of these holds:
 - `enterprise.parameters.O2_SUPER_CLUSTER_ENABLED` is true. OpenObserve does not support custom domains in super-cluster mode, with either built-in TLS or proxy mode.
 - A listener port or a Service port is outside 1 to 65535.
 - Two of `ports.https`, `ports.http`, `ports.health`, `config.ZO_HTTP_PORT` and `config.ZO_GRPC_PORT` are equal, or `service.httpsPort` equals `service.httpPort`.
-- `preStopSeconds` is above 3600.
 - `epoch` is a number of 9007199254740992 (2^53) or more. A values file cannot hold a number that large exactly, so write it in quotes: `epoch: "9007199254740993"`.
 
 The domain key encrypts certificate keys and the CA account key. It is not a chart value, and the chart renders none: the app reads `ZO_STATUS_PAGE_DOMAIN_ENCRYPTION_KEY` (64 random bytes, base64; create one with `openssl rand -base64 64 | tr -d '\n'`), or derives the key from the installation's master key (`O2_MASTER_ENCRYPTION_KEY`). Use one of:
@@ -217,7 +216,7 @@ Create that Secret first: a pod whose Secret reference has no `optional: true` d
 
 Do not set a master key only for this feature. A master key turns on encryption at rest for the whole installation: at boot OpenObserve re-encrypts the stored secrets with it, an invalid value (it must be 64 random bytes, base64) makes the OpenObserve pod fail at boot, and if you lose the key those secrets cannot be read. If you do mean to set a new master key, read the "openobserve 1.1.3 / openobserve-standalone 1.1.3 — master encryption key reaches OpenObserve" entry of [UPGRADING.md](https://github.com/openobserve/openobserve-helm-chart/blob/main/UPGRADING.md) first: it covers the format, what happens at startup and why to keep the key.
 
-With the feature on, the pod gets the three ports (`5443` TLS, `5088` redirect, `5089` health), a `preStop` delay (Kubernetes 1.30 or later) with a matching termination grace period, and a `<release>-openobserve-standalone-domain-listener` Service of type `ClusterIP` for ports 443 and 80 (the name is shortened for long release names). The pod's probes stay on `/healthz` of the main port.
+With the feature on, the pod gets the three ports (`5443` TLS, `5088` redirect, `5089` health) and a `<release>-openobserve-standalone-domain-listener` Service of type `ClusterIP` for ports 443 and 80 (the name is shortened for long release names). The pod's probes stay on `/healthz` of the main port.
 
 Load balancer: the chart creates none. Make your own, reachable from the internet on 443 and 80, and attach it to that Service. It must pass both ports through as plain TCP: if it ends TLS itself, no certificate is issued and no domain is served. The listener limits connections by the visitor's address, so the load balancer must keep the client address or send PROXY protocol (see below).
 
