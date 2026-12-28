@@ -108,6 +108,9 @@ tests:
         template: templates/compactor-deployment.yaml
   - it: adds the three container ports, the preStop sleep and a longer grace period to the router
     template: templates/router-deployment.yaml
+    capabilities:
+      majorVersion: "1"
+      minorVersion: "30"
     set:
       statusPageDomains.enabled: true
       statusPageDomains.target: domains.example.com
@@ -122,13 +125,18 @@ tests:
           path: spec.template.spec.containers[0].ports
           content: {name: domain-health, containerPort: 5089}
       - equal:
-          path: spec.template.spec.containers[0].lifecycle.preStop.exec.command
-          value: ["/bin/sh", "-c", "sleep 30"]
+          path: spec.template.spec.containers[0].lifecycle.preStop
+          value:
+            sleep:
+              seconds: 30
       - equal:
           path: spec.template.spec.terminationGracePeriodSeconds
           value: 60
   - it: takes ports and the preStop delay from values
     template: templates/router-deployment.yaml
+    capabilities:
+      majorVersion: "1"
+      minorVersion: "30"
     set:
       statusPageDomains.enabled: true
       statusPageDomains.target: domains.example.com
@@ -147,8 +155,10 @@ tests:
           path: spec.template.spec.containers[0].ports
           content: {name: domain-health, containerPort: 6089}
       - equal:
-          path: spec.template.spec.containers[0].lifecycle.preStop.exec.command
-          value: ["/bin/sh", "-c", "sleep 90"]
+          path: spec.template.spec.containers[0].lifecycle.preStop
+          value:
+            sleep:
+              seconds: 90
       - equal:
           path: spec.template.spec.terminationGracePeriodSeconds
           value: 120
@@ -568,6 +578,29 @@ tests:
           errorPattern: "statusPageDomains.service.httpsPort and statusPageDomains.service.httpPort are both 443"
 
   # --- preStopSeconds: at most 3600, however the number is written ---
+  - it: renders no preStop delay before Kubernetes 1.30, which has no sleep action
+    template: templates/router-deployment.yaml
+    capabilities:
+      majorVersion: "1"
+      minorVersion: "29"
+    set:
+      statusPageDomains.enabled: true
+      statusPageDomains.target: domains.example.com
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].lifecycle
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 60
+  - it: renders no preStop delay for 0 seconds
+    template: templates/router-deployment.yaml
+    set:
+      statusPageDomains.enabled: true
+      statusPageDomains.target: domains.example.com
+      statusPageDomains.preStopSeconds: 0
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].lifecycle
   - it: accepts a preStop delay of 3600
     template: templates/router-deployment.yaml
     set:

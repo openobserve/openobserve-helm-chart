@@ -166,7 +166,6 @@ Usage: {{- $spd := include "openobserve.statusPageDomainsCfg" . | fromJson }}
   "denyOrgs" (list)
   "epoch" 1
   "service" (dict "annotations" (dict) "httpsPort" 443 "httpPort" 80)
-  "preStopSeconds" 30
 -}}
 {{- $c := mustMergeOverwrite $defaults (deepCopy (.Values.statusPageDomains | default dict)) -}}
 {{- /* The JSON round trip turns every number into a float64, which holds whole numbers exactly only below 2^53, so an epoch that is exact here travels as a decimal string. Helm reads a --set integer as int64, exact at any size, and a values-file number as float64, already rounded from 2^53 up: that one stays a float64 and statusPageDomainsValidate rejects it. */ -}}
@@ -243,11 +242,6 @@ Usage: {{- include "openobserve.statusPageDomainsValidate" (dict "cfg" $spd "Val
 {{- if eq (int64 $c.service.httpsPort) (int64 $c.service.httpPort) -}}
 {{- fail (printf "statusPageDomains.service.httpsPort and statusPageDomains.service.httpPort are both %d: the Service needs two different ports." (int64 $c.service.httpsPort)) -}}
 {{- end -}}
-{{- /* 3600 seconds is the longest a cloud load balancer keeps a target it is removing. More than that only leaves the pod in Terminating. */ -}}
-{{- $p := $c.preStopSeconds -}}
-{{- if not (and (kindIs "float64" $p) (eq (floor $p) $p) (ge $p 0.0) (le $p 3600.0)) -}}
-{{- fail (printf "statusPageDomains.preStopSeconds must be a whole number from 0 to 3600, got %v." $p) -}}
-{{- end -}}
 {{- /* A whole float64 reaches this point only at 2^53 or more (see statusPageDomainsCfg), where Helm has already rounded it. */ -}}
 {{- if and (kindIs "float64" $c.epoch) (eq (floor $c.epoch) $c.epoch) (ge $c.epoch 9007199254740992.0) -}}
 {{- fail "statusPageDomains.epoch is 9007199254740992 (2^53) or more and written as a number, which a values file cannot hold exactly: write it in quotes, for example epoch: \"9007199254740993\"." -}}
@@ -265,7 +259,7 @@ Usage: {{- include "openobserve.statusPageDomainsValidate" (dict "cfg" $spd "Val
 
 {{/*
 Container ports of the status page domain listener. The names differ from the main `http` port.
-This helper and the two below take the settings from statusPageDomainsCfg:
+It takes the settings from statusPageDomainsCfg:
 {{- include "openobserve.statusPageDomainsPorts" $spd }}
 */}}
 {{- define "openobserve.statusPageDomainsPorts" -}}
@@ -275,19 +269,4 @@ This helper and the two below take the settings from statusPageDomainsCfg:
   containerPort: {{ int .ports.http }}
 - name: domain-health
   containerPort: {{ int .ports.health }}
-{{- end }}
-
-{{/*
-preStop delay of the pod that runs the status page domain listener: it keeps serving until the
-load balancer has removed it. statusPageDomainsGracePeriod is the pod grace period that goes with it.
-*/}}
-{{- define "openobserve.statusPageDomainsLifecycle" -}}
-lifecycle:
-  preStop:
-    exec:
-      command: ["/bin/sh", "-c", "sleep {{ int .preStopSeconds }}"]
-{{- end }}
-
-{{- define "openobserve.statusPageDomainsGracePeriod" -}}
-{{- add (int .preStopSeconds) 30 -}}
 {{- end }}

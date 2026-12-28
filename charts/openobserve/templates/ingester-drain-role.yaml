@@ -1,0 +1,31 @@
+{{- if and (or .Values.autoscaling.ingester.enabled (dig "drainOnShutdown" "enabled" false .Values.ingester)) .Values.ingester.persistence.enabled }}
+{{- /* The preStop drain hook reads the replicas, to tell a scale-down from a restart. */}}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "openobserve.fullname" . }}-ingester-drain
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "openobserve.labels" . | nindent 4 }}
+rules:
+  - apiGroups: ["apps"]
+    resources: ["statefulsets"]
+    resourceNames: ["{{ include "openobserve.fullname" . }}-ingester"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "openobserve.fullname" . }}-ingester-drain
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "openobserve.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "openobserve.fullname" . }}-ingester-drain
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "openobserve.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace | quote }}
+{{- end }}

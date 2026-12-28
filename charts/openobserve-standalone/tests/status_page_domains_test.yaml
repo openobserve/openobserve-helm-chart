@@ -93,7 +93,7 @@ tests:
       - notExists:
           path: spec.template.spec.containers[0].env[?(@.name == "ZO_STATUS_PAGE_DOMAIN_ENCRYPTION_KEY")]
         template: templates/openobserve-statefulset.yaml
-  - it: adds the three container ports, the preStop sleep and a longer grace period
+  - it: adds the three container ports and no preStop delay, because no other pod can take over
     template: templates/openobserve-statefulset.yaml
     set:
       statusPageDomains.enabled: true
@@ -108,13 +108,11 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].ports
           content: {name: domain-health, containerPort: 5089}
-      - equal:
-          path: spec.template.spec.containers[0].lifecycle.preStop.exec.command
-          value: ["/bin/sh", "-c", "sleep 30"]
-      - equal:
+      - notExists:
+          path: spec.template.spec.containers[0].lifecycle
+      - notExists:
           path: spec.template.spec.terminationGracePeriodSeconds
-          value: 60
-  - it: takes ports and the preStop delay from values
+  - it: takes ports from values and ignores the preStopSeconds of an older release
     template: templates/openobserve-statefulset.yaml
     set:
       statusPageDomains.enabled: true
@@ -133,12 +131,10 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].ports
           content: {name: domain-health, containerPort: 6089}
-      - equal:
-          path: spec.template.spec.containers[0].lifecycle.preStop.exec.command
-          value: ["/bin/sh", "-c", "sleep 90"]
-      - equal:
+      - notExists:
+          path: spec.template.spec.containers[0].lifecycle
+      - notExists:
           path: spec.template.spec.terminationGracePeriodSeconds
-          value: 120
   - it: keeps the probes on /healthz of the main port
     template: templates/openobserve-statefulset.yaml
     set:
@@ -340,17 +336,8 @@ tests:
           value: prod-observability-openobserve-logging-234dc209-domain-listener
 
   # --- numbers ---
-  - it: fails on a fractional preStop delay
-    template: templates/openobserve-statefulset.yaml # Helm reports the first error of the whole chart, and renders this template before configmap.yaml
-    set:
-      statusPageDomains.enabled: true
-      statusPageDomains.target: domains.example.com
-      statusPageDomains.preStopSeconds: 1.5
-    asserts:
-      - failedTemplate:
-          errorPattern: "statusPageDomains.preStopSeconds must be a whole number from 0 to 3600"
   - it: fails on a negative epoch
-    template: templates/openobserve-statefulset.yaml
+    template: templates/openobserve-statefulset.yaml # Helm reports the first error of the whole chart, and renders this template before configmap.yaml
     set:
       statusPageDomains.enabled: true
       statusPageDomains.target: domains.example.com
@@ -462,36 +449,6 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "statusPageDomains.service.httpsPort and statusPageDomains.service.httpPort are both 443"
-
-  # --- preStopSeconds: at most 3600, however the number is written ---
-  - it: accepts a preStop delay of 3600
-    template: templates/openobserve-statefulset.yaml
-    set:
-      statusPageDomains.enabled: true
-      statusPageDomains.target: domains.example.com
-      statusPageDomains.preStopSeconds: 3600
-    asserts:
-      - equal:
-          path: spec.template.spec.terminationGracePeriodSeconds
-          value: 3630
-  - it: fails on a preStop delay above 3600
-    template: templates/openobserve-statefulset.yaml
-    set:
-      statusPageDomains.enabled: true
-      statusPageDomains.target: domains.example.com
-      statusPageDomains.preStopSeconds: 3601
-    asserts:
-      - failedTemplate:
-          errorPattern: "statusPageDomains.preStopSeconds must be a whole number from 0 to 3600"
-  - it: fails on a huge preStop delay written as a float
-    template: templates/openobserve-statefulset.yaml
-    set:
-      statusPageDomains.enabled: true
-      statusPageDomains.target: domains.example.com
-      statusPageDomains.preStopSeconds: 1.0e+10
-    asserts:
-      - failedTemplate:
-          errorPattern: "statusPageDomains.preStopSeconds must be a whole number from 0 to 3600"
 
   # --- epoch: a number of 2^53 or more has already been rounded when the chart sees it ---
   - it: fails on a numeric epoch of 2^53 or more

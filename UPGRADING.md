@@ -714,6 +714,64 @@ network policies.
   delete or set to `Enforce` every resource in `DryRun`: the older operator
   would write each of them as `Enforce`.
 
+### openobserve 1.3.1 / openobserve-standalone 1.3.1 — `preStop` hooks work with the OpenObserve image
+
+Both charts had `preStop` hooks that ran `/bin/sh`. The OpenObserve image has no shell, so the hooks failed with a
+`FailedPreStopHook` event and the pods stopped at once. The ingester readiness probe changes too. With these features
+off (the default), only the chart version changes.
+
+**Ingester drain (openobserve)**, on with `autoscaling.ingester.enabled` or `ingester.drainOnShutdown.enabled`:
+
+- The hook now runs. It uses a copy of busybox that a new init container (`image.busybox`) puts in a small in-memory
+  volume. If you set your own `image.busybox`, use a busybox image that is static or built for glibc, as the default
+  is. Alpine does not work.
+- **Only an ingester that does not come back is drained:** one that is scaled away, or whose StatefulSet is deleted. A
+  restart, rollout, eviction or node drain does not wait, because the pod gets its volume back and goes on with the
+  files on it. With `ingester.persistence.enabled: false` every stop drains.
+- The hook tells the two apart by the replicas of the ingester StatefulSet. For that the chart adds a Role and a
+  RoleBinding that allow the pods to read this one StatefulSet, so whoever installs the chart must be allowed to create
+  them. If the hook cannot read it, it drains.
+- **A drain takes as long as the upload, at most 60 minutes.** The hook waits until every file in the WAL is uploaded,
+  not only until `/node/drain_status` says ready, because that can be true while files are left. OpenObserve uploads
+  small files only when they are `config.ZO_MAX_FILE_RETENTION_TIME` seconds old, so with the default of 600 it takes
+  about 10 minutes. A lower value makes it faster, but OpenObserve then stores more small files.
+- After 60 minutes the hook gives up and logs how many files are left. `ingester.terminationGracePeriodSeconds` now
+  defaults to 3900 with the hook. If you set your own value, a shorter one cuts the drain off.
+- **Known limit with OpenObserve Enterprise** (up to v1.3.0): its metrics upload can stop a moment too early and
+  leave the last seconds of metrics in the WAL. The hook then waits the full 60 minutes and logs a warning. If the
+  volume stays, OpenObserve uploads them when the ingester starts again. With `whenScaled: Delete` they are lost.
+- **Scaling down during a rollout:** an ingester that restarts just then and is scaled away before it is back does not
+  drain. Its files stay on the volume. With `whenScaled: Delete` they are lost.
+- **During this upgrade** the old pods still have the old hook. Do not scale the ingesters down with
+  `whenScaled: Delete` before the upgrade is complete. That includes the `scale --replicas=0` step in the 1.3.0 entry
+  below: set `whenScaled: Retain` first.
+- **Clients that write to the ingester Service directly**, not through the router, can hold up the drain. Kubernetes
+  sends new connections to other ingesters, but a client with an open keep-alive or gRPC connection goes on writing.
+  The hook then waits the full 60 minutes. Do not use `whenScaled: Delete` with such clients.
+- The hook writes its progress to the ingester log, in lines that start with `[drain]`.
+- `kubectl drain` needs `--delete-emptydir-data` for the ingester pods, because of the new volume.
+
+**Ingester probes (openobserve)**, on with `probes.ingester.enabled`:
+
+- The readiness probe called `/healthz`, which always succeeds. It now calls `/schedulez`, which fails while the
+  ingester is disabled with `PUT /node/enable?value=false`. The ingester Service then gives it no new connections. The
+  liveness probe stays on `/healthz`, so the ingester keeps running and uploads its data.
+- **Turn the probes on if clients write to the ingester Service directly.** Disabling an ingester alone only stops the
+  traffic from the router.
+- An ingester now becomes unready after about 15 seconds (`periodSeconds` 5, `failureThreshold` 3), not after 5
+  minutes. This also applies when it is too busy to answer. Raise `failureThreshold` if that happens under load.
+- `helm upgrade --wait` waits for every ingester to be ready, so it times out while one is disabled.
+- With `config.ZO_BASE_URI` set, the probes now use it. Before, they got a 404 and Kubernetes restarted the pod.
+
+**Status page domains**, on with `statusPageDomains.enabled`:
+
+- openobserve: the `preStopSeconds` delay of the router now uses the Kubernetes `sleep` action, which needs Kubernetes
+  1.30. On an older version, or with `preStopSeconds: 0`, there is no delay. If you render with `helm template`, pass
+  your version with `--kube-version`.
+- openobserve-standalone: the delay is gone, and `statusPageDomains.preStopSeconds` has no effect any more. The delay
+  gives a load balancer time to move to another pod, but this chart runs only one, so it would only make a restart
+  longer. The pod is back to the default grace period of 30 seconds.
+
 ## Application upgrades
 
 For OpenObserve application upgrades (the `appVersion` / image tag), always consult the

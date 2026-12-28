@@ -500,10 +500,6 @@ statusPageDomains:
     # Ports of the Service, 1 to 65535 and different from each other.
     httpsPort: 443
     httpPort: 80
-  # Seconds the terminating pod keeps serving before it is told to stop. Must be longer than the
-  # load balancer takes to remove a target, and at most 3600. The pod's
-  # terminationGracePeriodSeconds is set to this plus 30.
-  preStopSeconds: 30
 
 certIssuer:
   enabled: false

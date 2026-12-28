@@ -393,12 +393,18 @@ This helper and the two below take the settings from statusPageDomainsCfg:
 {{/*
 preStop delay of a pod that runs the status page domain listener: it keeps serving until the load
 balancer has removed it. statusPageDomainsGracePeriod is the pod grace period that goes with it.
+It takes (list $ $spd). The OpenObserve image has no shell or sleep, so this is the Kubernetes sleep
+action, which needs 1.30. An older cluster gets no delay, and neither does preStopSeconds 0.
 */}}
 {{- define "openobserve.statusPageDomainsLifecycle" -}}
+{{- $root := index . 0 -}}
+{{- $seconds := int (index . 1).preStopSeconds -}}
+{{- if and $seconds (semverCompare ">=1.30-0" $root.Capabilities.KubeVersion.Version) -}}
 lifecycle:
   preStop:
-    exec:
-      command: ["/bin/sh", "-c", "sleep {{ int .preStopSeconds }}"]
+    sleep:
+      seconds: {{ $seconds }}
+{{- end }}
 {{- end }}
 
 {{- define "openobserve.statusPageDomainsGracePeriod" -}}

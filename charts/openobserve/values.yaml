@@ -117,16 +117,24 @@ router:
 ingester:
   extraEnv: []
   podLabels: {}
-  # -- Run the preStop drain hook without HPA autoscaling. Before the pod stops, the hook
-  # disables the node (PUT /node/enable?value=false) and waits for GET /node/drain_status to
-  # report it is ready (up to ~16 minutes), so a node drain, eviction or rollout does not cut
-  # ingestion short. It is always on when autoscaling.ingester.enabled is true.
+  # -- Drain an ingester before it is scaled away, also without HPA autoscaling. The preStop hook
+  # disables the node (PUT /node/enable?value=false) and waits until every file in the WAL is
+  # uploaded, up to 60 minutes. It stops as soon as the upload is done. It is always on when
+  # autoscaling.ingester.enabled is true.
+  # A restart, rollout, eviction or node drain does not wait: the pod gets its volume back and goes
+  # on with the files on it. To tell the two apart the hook reads the replicas of the ingester
+  # StatefulSet, with a Role that allows only that. If it cannot read them, it drains. Without
+  # persistence it always drains.
+  # OpenObserve uploads small files only when they are config.ZO_MAX_FILE_RETENTION_TIME seconds
+  # old, so with the default of 600 a drain takes about 10 minutes. A lower value makes it faster
+  # but stores more small files.
+  # The hook runs a copy of image.busybox, because the OpenObserve image has no shell.
   # Enabling it changes the pod template, so the ingesters roll once.
   drainOnShutdown:
     enabled: false
   # -- Seconds Kubernetes waits for the ingester pod to stop before killing it.
-  # When the drain hook runs (autoscaling.ingester.enabled or drainOnShutdown.enabled) it can
-  # take up to ~16 minutes, so this defaults to 1200 in that case.
+  # With the drain hook (autoscaling.ingester.enabled or drainOnShutdown.enabled) this defaults to
+  # 3900, because a drain can take up to 60 minutes. It is a limit, not a wait.
   # Leave empty to use that default (or the Kubernetes default of 30 when the hook is off).
   terminationGracePeriodSeconds:
   # -- What happens to ingester PVCs when the StatefulSet is scaled down or deleted.
@@ -134,7 +142,8 @@ ingester:
   # WARNING: the ingester volume holds the WAL. Only set `whenScaled: Delete` when the preStop
   # drain is enabled (autoscaling.ingester.enabled or drainOnShutdown.enabled) and
   # terminationGracePeriodSeconds is long enough for it to finish; otherwise data not yet
-  # uploaded is lost on every scale-down.
+  # uploaded is lost on every scale-down. Even then OpenObserve Enterprise can leave the last
+  # seconds of metrics in the WAL, see the 1.3.1 entry in UPGRADING.md.
   persistentVolumeClaimRetentionPolicy: {}
   headless:
     enabled: false
@@ -718,7 +727,8 @@ statusPageDomains:
     httpPort: 80
   # Seconds a terminating router pod keeps serving before it is told to stop. Must be longer
   # than the load balancer takes to remove a target, and at most 3600. The pod's
-  # terminationGracePeriodSeconds is set to this plus 30.
+  # terminationGracePeriodSeconds is set to this plus 30. Needs Kubernetes 1.30; on an older
+  # version there is no delay.
   preStopSeconds: 30
 
 certIssuer:
@@ -1395,6 +1405,9 @@ probes:
         failureThreshold: 30
         terminationGracePeriodSeconds: 30
   ingester:
+    # Turn this on when clients write to the ingester Service directly and not through the router.
+    # The readiness probe uses /schedulez, so the Service gives no new connections to an ingester
+    # that was disabled with `PUT /node/enable?value=false`. Open connections stay open.
     enabled: false
     config:
       startupProbe:
@@ -1404,12 +1417,14 @@ probes:
         successThreshold: 1
         failureThreshold: 30
         terminationGracePeriodSeconds: 1200 # 20 minutes for now, since we are using pre-stop hook to flush data and it takes up to 10 minutes to flush data to s3
+      # A disabled ingester leaves the Service after periodSeconds * failureThreshold.
+      # Lower is faster, but a short overload then moves its traffic to the other ingesters.
       readinessProbe:
         initialDelaySeconds: 10
-        periodSeconds: 10
+        periodSeconds: 5
         timeoutSeconds: 5
         successThreshold: 1
-        failureThreshold: 30
+        failureThreshold: 3
         terminationGracePeriodSeconds: 1200 # 20 minutes for now, since we are using pre-stop hook to flush data and it takes up to 10 minutes to flush data to s3
       livenessProbe:
         initialDelaySeconds: 10
