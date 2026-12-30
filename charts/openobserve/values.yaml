@@ -55,6 +55,11 @@ podLabels: {}
 
 labels: {}
 
+# Init container check-nats (waits for NATS). Empty by default. Set it to harden the container,
+# for example allowPrivilegeEscalation: false.
+checkNats:
+  securityContext: {}
+
 podSecurityContext:
   fsGroup: 2000
   runAsUser: 10000
